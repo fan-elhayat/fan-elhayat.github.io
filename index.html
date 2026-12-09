@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>حجز التذاكر | جمعية فن الحياة الثقافية - تيارت</title>
+  <meta name="description" content="منصة حجز التذاكر الإلكترونية للعروض المسرحية ضمن الأيام التكوينية للمسرح والفنون الدرامية - جمعية فن الحياة الثقافية، ولاية تيارت." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- QRCode.js CDN with graceful fallback handled in app.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-overlay"></div>
+    <div class="container hero-content">
+      <div class="badge-row">
+        <span class="pill">الطبعة الثانية في نسختها الوطنية</span>
+        <span class="pill pill-gold">ولاية تيارت</span>
+      </div>
+      <p class="org-subtitle">الجمهورية الجزائرية الديمقراطية الشعبية • بإشراف وزارة الثقافة والفنون</p>
+      <h1>جمعية فن الحياة الثقافية</h1>
+      <p class="hero-desc">
+        الأيام التكوينية للمسرح والفنون الدرامية — تحت شعار:
+        <strong>«المسرح رسالة .. موهبة وتكوين»</strong>
+      </p>
+      <div class="hero-meta">
+        <span>📍 دار الثقافة والفنون علي معاشي - تيارت</span>
+        <span>🎟️ سعر التذكرة الموحد: <strong>200 دج</strong></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-layout">
+    <!-- Booking Flow -->
+    <section id="booking-section" class="booking-section">
+      <!-- Step 1: Choose Show -->
+      <div class="card step-card">
+        <div class="step-header">
+          <span class="step-num">1</span>
+          <div>
+            <h2>اختر العرض المسرحي</h2>
+            <p class="step-sub">حدد العرض الذي ترغب في حضوره (سعر التذكرة 200 دينار جزائري)</p>
+          </div>
+        </div>
+
+        <div id="shows-grid" class="shows-grid" role="radiogroup" aria-label="العروض المسرحية المتاحة">
+          <!-- Populated dynamically by app.js -->
+        </div>
+        <p id="show-error" class="field-error" hidden>يرجى اختيار العرض المسرحي أولاً.</p>
+      </div>
+
+      <!-- Step 2: Payment Info -->
+      <div class="card step-card payment-card">
+        <div class="step-header">
+          <span class="step-num">2</span>
+          <div>
+            <h2>معلومات الدفع (200 دج)</h2>
+            <p class="step-sub">قم بتحويل مبلغ <strong>200 دينار جزائري</strong> عبر بريدي موب (BaridiMob) أو CCP ثم أرفق وصل الدفع في الخطوة التالية</p>
+          </div>
+        </div>
+
+        <div class="rip-box">
+          <div class="rip-details">
+            <div class="rip-row">
+              <span class="rip-label">رقم الحساب البريدي (RIP):</span>
+              <div class="rip-value-wrap">
+                <code id="rip-code" dir="ltr">007 99999 0019994233 76</code>
+                <button type="button" id="copy-rip-btn" class="btn-copy" title="نسخ رقم RIP">
+                  نسخ
+                </button>
+              </div>
+            </div>
+            <div class="rip-row">
+              <span class="rip-label">صاحب الحساب:</span>
+              <span class="rip-value" dir="ltr">M. DJELLAB MOHAMED — TIARET 14000</span>
+            </div>
+            <div class="rip-row">
+              <span class="rip-label">المبلغ المطلوب:</span>
+              <span class="rip-amount">200 دج (دينار جزائري)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Customer Info & Receipt -->
+      <form id="ticket-form" class="card step-card" novalidate>
+        <div class="step-header">
+          <span class="step-num">3</span>
+          <div>
+            <h2>معلومات الزبون ووصل الدفع</h2>
+            <p class="step-sub">أدخل بياناتك الشخصية وأرفق صورة أو ملف وصل الدفع لإصدار تذكرتك فوراً</p>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="firstName">الاسم <span class="req">*</span></label>
+            <input type="text" id="firstName" name="firstName" placeholder="مثال: محمد" required autocomplete="given-name" />
+            <span class="field-error" id="err-firstName"></span>
+          </div>
+
+          <div class="form-group">
+            <label for="lastName">اللقب <span class="req">*</span></label>
+            <input type="text" id="lastName" name="lastName" placeholder="مثال: بن علي" required autocomplete="family-name" />
+            <span class="field-error" id="err-lastName"></span>
+          </div>
+
+          <div class="form-group">
+            <label for="phone">رقم الهاتف <span class="req">*</span></label>
+            <input type="tel" id="phone" name="phone" dir="ltr" placeholder="05XX XX XX XX" required autocomplete="tel" />
+            <span class="field-error" id="err-phone"></span>
+          </div>
+
+          <div class="form-group">
+            <label for="email">البريد الإلكتروني <span class="req">*</span></label>
+            <input type="email" id="email" name="email" dir="ltr" placeholder="example@email.com" required autocomplete="email" />
+            <span class="field-error" id="err-email"></span>
+          </div>
+
+          <div class="form-group form-group-full">
+            <label for="receiptRef">رقم العملية / مرجع الوصل (اختياري)</label>
+            <input type="text" id="receiptRef" name="receiptRef" dir="ltr" placeholder="مثال: 123456789 (إن وجد في الوصل)" />
+          </div>
+
+          <div class="form-group form-group-full">
+            <label for="receiptFile">وصل الدفع (200 دج) — صورة أو PDF <span class="req">*</span></label>
+            <div id="upload-zone" class="upload-zone">
+              <input type="file" id="receiptFile" name="receiptFile" accept="image/*,.pdf" required />
+              <div id="upload-placeholder" class="upload-placeholder">
+                <div class="upload-icon">📄</div>
+                <p><strong>اضغط لاختيار وصل الدفع</strong> أو اسحب الملف هنا</p>
+                <span>يدعم الصور (JPG, PNG, WEBP) أو PDF — بحد أقصى 10 ميغابايت</span>
+              </div>
+              <div id="upload-preview" class="upload-preview" hidden>
+                <img id="receipt-thumb" alt="معاينة وصل الدفع" hidden />
+                <div class="upload-file-info">
+                  <span id="receipt-filename" class="file-name"></span>
+                  <span id="receipt-filesize" class="file-size"></span>
+                  <button type="button" id="remove-receipt-btn" class="btn-link-danger">تغيير الملف</button>
+                </div>
+              </div>
+            </div>
+            <span class="field-error" id="err-receiptFile"></span>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn-primary" id="submit-btn">
+            <span>تأكيد الدفع وإصدار التذكرة مع QR</span>
+            <span aria-hidden="true">🎟️</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Generated Ticket Section -->
+    <section id="ticket-section" class="ticket-section" hidden aria-live="polite">
+      <div class="success-banner">
+        <span class="success-icon">✅</span>
+        <div>
+          <h3>تم إصدار تذكرتك بنجاح!</h3>
+          <p>يرجى الاحتفاظ بهذه التذكرة أو طباعتها وإبراز رمز QR عند مدخل دار الثقافة والفنون علي معاشي.</p>
+        </div>
+      </div>
+
+      <article id="ticket-card" class="ticket-card">
+        <div class="ticket-top">
+          <div class="ticket-brand">
+            <span class="ticket-org">جمعية فن الحياة الثقافية — تيارت</span>
+            <h2 id="t-show-title">اسم العرض المسرحي</h2>
+            <p id="t-show-meta" class="ticket-show-meta"></p>
+          </div>
+          <div class="ticket-paid-badge">
+            <span class="paid-check">✔ تم الدفع</span>
+            <span class="paid-price">200 دج</span>
+          </div>
+        </div>
+
+        <div class="ticket-divider">
+          <span class="notch notch-right"></span>
+          <span class="dashed-line"></span>
+          <span class="notch notch-left"></span>
+        </div>
+
+        <div class="ticket-body">
+          <div class="ticket-info-grid">
+            <div class="t-field">
+              <span class="t-label">رقم التذكرة</span>
+              <strong id="t-id" class="t-value mono" dir="ltr"></strong>
+            </div>
+            <div class="t-field">
+              <span class="t-label">حالة الدفع</span>
+              <strong class="t-value status-paid">مدفوعة بالكامل (200 دج)</strong>
+            </div>
+            <div class="t-field">
+              <span class="t-label">الاسم واللقب</span>
+              <strong id="t-fullname" class="t-value"></strong>
+            </div>
+            <div class="t-field">
+              <span class="t-label">رقم الهاتف</span>
+              <strong id="t-phone" class="t-value" dir="ltr"></strong>
+            </div>
+            <div class="t-field t-field-wide">
+              <span class="t-label">البريد الإلكتروني</span>
+              <strong id="t-email" class="t-value" dir="ltr"></strong>
+            </div>
+            <div class="t-field">
+              <span class="t-label">تاريخ الحجز</span>
+              <strong id="t-date" class="t-value" dir="ltr"></strong>
+            </div>
+            <div class="t-field">
+              <span class="t-label">وصل الدفع المرفق</span>
+              <strong id="t-receipt" class="t-value"></strong>
+            </div>
+          </div>
+
+          <div class="ticket-qr-box">
+            <div id="qrcode" class="qrcode-container" aria-label="رمز QR للتذكرة"></div>
+            <span class="qr-hint">امسح الرمز للتحقق من بيانات صاحب التذكرة وحالة الدفع</span>
+          </div>
+        </div>
+
+        <div class="ticket-footer">
+          <span>📍 دار الثقافة والفنون علي معاشي - ولاية تيارت</span>
+          <span>ثقافة • فن • إبداع</span>
+        </div>
+      </article>
+
+      <div class="ticket-actions no-print">
+        <button type="button" id="download-png-btn" class="btn-primary">
+          📥 تحميل التذكرة كصورة (PNG)
+        </button>
+        <button type="button" id="print-ticket-btn" class="btn-secondary">
+          🖨️ طباعة / حفظ PDF
+        </button>
+        <button type="button" id="new-booking-btn" class="btn-ghost">
+          + حجز تذكرة أخرى
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer no-print">
+    <div class="container">
+      <p>جمعية فن الحياة الثقافية — الأيام التكوينية للمسرح والفنون الدرامية (الطبعة الثانية) • تيارت</p>
+    </div>
+  </footer>
+</body>
+</html>
