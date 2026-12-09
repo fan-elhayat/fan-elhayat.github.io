@@ -6,7 +6,7 @@
 const SHOWS = [
   {
     id: 'show-2',
-    badge: 'العرض الثاني',
+    badge: 'العرض الأول',
     title: 'مسرحية: قلعة الظلال المنسية',
     troupe: 'جمعية توناروز للفنون المسرحية والسينما (عرض مسرحي للأطفال)',
     director: 'نص سينوغرافيا وإخراج: لعمري عمر',
@@ -18,8 +18,8 @@ const SHOWS = [
   },
   {
     id: 'show-3',
-    badge: 'العرض الثالث',
-    title: 'مسرحية: CHUCKLE',
+    badge: 'العرض الثاني',
+    title: 'مسرحية: البسمة الخافتة / CHUCKLE',
     troupe: 'FENETRE DES TALENTS TIARET',
     director: 'إنتاج: 2024 • عرض مسرحي',
     date: 'يوم الجمعة 18 ديسمبر 2026',
@@ -1321,8 +1321,8 @@ function renderAdminChart(bookings) {
 
   const bars = [
     { label: 'المشترون (الطلبات)', value: buyersCount, color: '#f5b855' },
-    { label: 'تذاكر العرض الثاني', value: show2Tickets, color: '#ffd98e' },
-    { label: 'تذاكر العرض الثالث', value: show3Tickets, color: '#e08e36' },
+    { label: 'تذاكر العرض الأول', value: show2Tickets, color: '#ffd98e' },
+    { label: 'تذاكر العرض الثاني', value: show3Tickets, color: '#e08e36' },
     { label: 'التذاكر المجانية (4+1)', value: freeTickets, color: '#4ade80' },
   ];
 
