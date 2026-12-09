@@ -156,18 +156,11 @@ function handleReceiptFile(file) {
     return;
   }
 
-  const maxBytes = 10 * 1024 * 1024; // 10MB
   const isImage = file.type.startsWith('image/');
   const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
 
   if (!isImage && !isPdf) {
     errEl.textContent = 'يرجى إرفاق صورة (JPG/PNG) أو ملف PDF فقط.';
-    clearReceiptFile();
-    return;
-  }
-
-  if (file.size > maxBytes) {
-    errEl.textContent = 'حجم الملف يتجاوز 10 ميغابايت.';
     clearReceiptFile();
     return;
   }
@@ -389,6 +382,7 @@ form.addEventListener('submit', (e) => {
  * طباعة التذكرة
  */
 printTicketBtn.addEventListener('click', () => {
+  window.focus();
   window.print();
 });
 
@@ -513,7 +507,9 @@ downloadPngBtn.addEventListener('click', () => {
   const link = document.createElement('a');
   link.download = `ticket-${ticket.id}.png`;
   link.href = canvas.toDataURL('image/png');
+  document.body.appendChild(link);
   link.click();
+  link.remove();
 });
 
 /**
