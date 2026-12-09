@@ -1071,7 +1071,7 @@ async function handleChargilyReturn() {
     if (!res.ok || !data.paid) {
       setPaymentMethod('chargily');
       if (chargilyReturnError) {
-        chargilyReturnError.textContent = 'تعذر تأكيد الدفع من Chargily. إذا تم الخصم يرجى التواصل مع إدارة العرض.';
+        chargilyReturnError.textContent = 'تعذر تأكيد الدفع الإلكتروني. إذا تم الخصم يرجى التواصل مع إدارة العرض.';
         chargilyReturnError.hidden = false;
       }
       return;
@@ -1113,9 +1113,9 @@ async function handleChargilyReturn() {
         totalTickets: perShowTotalTickets,
         totalAmount: perShowAmount,
         receiptRef: checkoutId,
-        receiptName: 'Chargily Pay (Edahabia/CIB)',
+        receiptName: 'البطاقة الذهبية (Edahabia)',
         receiptHash: `chargily-${checkoutId}`,
-        verifyMode: '💳 مدفوع بالذهبية / CIB (Chargily)',
+        verifyMode: '💳 مدفوع بالبطاقة الذهبية',
         ticketIds,
         issuedAt,
       };
@@ -1198,7 +1198,7 @@ form.addEventListener('submit', async (e) => {
       const data = await res.json();
       if (!res.ok || !data.checkout_url) {
         if (chargilyReturnError) {
-          chargilyReturnError.textContent = data.error || 'تعذر إنشاء جلسة الدفع في Chargily Pay.';
+          chargilyReturnError.textContent = data.error || 'تعذر إنشاء جلسة الدفع الإلكتروني.';
           chargilyReturnError.hidden = false;
         }
         return;
