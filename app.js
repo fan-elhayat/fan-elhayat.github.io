@@ -389,45 +389,223 @@ async function computeFileHash(file) {
 }
 
 /**
- * فحص أبعاد الصورة للتأكد من وضوحها
+ * استخراج النص من ملف PDF عبر PDF.js
  */
-function checkImageDimensions(file) {
+async function extractPdfText(file) {
+  if (typeof window.pdfjsLib === 'undefined') {
+    return '';
+  }
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  const buffer = await file.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({ data: buffer }).promise;
+  let fullText = '';
+  const maxPages = Math.min(pdf.numPages, 3);
+  for (let p = 1; p <= maxPages; p += 1) {
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent();
+    fullText += ` ${content.items.map((item) => item.str).join(' ')}`;
+  }
+  return fullText.trim();
+}
+
+/**
+ * تحليل الشكل البصري للصورة (ورقة بيضاء/فاتحة أو شريط SFP 01 الأصفر)
+ */
+function analyzeReceiptVisuals(file) {
   return new Promise((resolve) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
     img.onload = () => {
       URL.revokeObjectURL(url);
-      resolve({ ok: img.naturalWidth >= 100 && img.naturalHeight >= 60, width: img.naturalWidth, height: img.naturalHeight });
+      const width = img.naturalWidth;
+      const height = img.naturalHeight;
+      if (width < 100 || height < 60) {
+        resolve({ ok: false, width, height, lightRatio: 0, yellowRatio: 0 });
+        return;
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 120;
+      canvas.height = 120;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, 120, 120);
+      const { data } = ctx.getImageData(0, 0, 120, 120);
+
+      let lightPixels = 0;
+      let yellowPixels = 0;
+      const total = 120 * 120;
+
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const brightness = (r + g + b) / 3;
+        if (brightness >= 155) lightPixels += 1;
+        // لون الشريط الأصفر/الذهبي في استمارة SFP 01
+        if (r >= 150 && g >= 120 && b <= 115 && r - b >= 45) {
+          yellowPixels += 1;
+        }
+      }
+
+      resolve({
+        ok: true,
+        width,
+        height,
+        lightRatio: lightPixels / total,
+        yellowRatio: yellowPixels / total,
+      });
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      resolve({ ok: false, width: 0, height: 0 });
+      resolve({ ok: false, width: 0, height: 0, lightRatio: 0, yellowRatio: 0 });
     };
     img.src = url;
   });
 }
 
+function hasReceiptTextSignals(text, expectedAmount) {
+  const compact = text.toLowerCase().replace(/[\s,._-]+/g, '');
+  const amountStr = String(expectedAmount);
+
+  const hasAmount =
+    new RegExp(`(^|[^0-9])${amountStr}([.,]00)?([^0-9]|$)`).test(text) ||
+    compact.includes(`${amountStr}da`) ||
+    compact.includes(`${amountStr}dzd`);
+
+  const hasRip =
+    compact.includes('0019994233') ||
+    compact.includes('19994233') ||
+    compact.includes('00799999001999423376') ||
+    compact.includes('00799999');
+
+  const latinKeywords = [
+    'baridimob',
+    'algerieposte',
+    'algerie',
+    'poste',
+    'ccp',
+    'rip',
+    'dzd',
+    'dinars',
+    'montant',
+    'transfer',
+    'transfert',
+    'paiement',
+    'recue',
+    'reçue',
+    'reference',
+    'succes',
+    'recu',
+    'versement',
+    'espces',
+    'especes',
+    'taxe',
+    'total',
+    'bureau',
+    'timbre',
+    'visa',
+    'agent',
+    'sfp01',
+    'tad',
+    'operation',
+  ];
+  const arabicKeywords = [
+    'بريدالجزائر',
+    'بريديموب',
+    'ايصال',
+    'إيصال',
+    'المعاملة',
+    'المستلم',
+    'المبلغ',
+    'وصلالعملية',
+    'الحساب',
+    'معرفالمعاملة',
+  ];
+
+  const matchedLatin = latinKeywords.filter((kw) => compact.includes(kw)).length;
+  const matchedArabic = arabicKeywords.filter((kw) => compact.includes(kw)).length;
+  const hasDateLike = /\b202[4-9]\b|\d{2}[./-]\d{2}[./-]\d{2,4}/.test(text);
+
+  const refMatch = text.match(/(?:ref|réf|reference|référence|id|n°|numéro|معرّف المعاملة)[:\s#-]*([A-Z0-9-]{6,20})/i);
+  const extractedRef = refMatch ? refMatch[1].trim() : '';
+
+  return {
+    hasAmount,
+    hasRip,
+    hasReceiptSignals: hasRip || matchedLatin >= 1 || matchedArabic >= 2 || (hasAmount && hasDateLike),
+    extractedRef,
+  };
+}
+
 /**
- * الفحص الآلي لصورة الوصل عبر OCR + التحقق من الوضوح والمبلغ والحساب
+ * التحقق من شكل ومحتوى وصل الدفع (بريدي موب PDF/صورة أو وصل البريد SFP 01)
  */
 async function verifyReceiptAutomatically(file, expectedAmount) {
   if (file.size <= 0) {
     return { ok: false, reason: 'الملف المرفق فارغ. يرجى اختيار ملف وصل صالح.' };
   }
 
-  // الملفات غير الصورية (مثل PDF أو أي صيغة أخرى) تُقبل مع التحقق من البصمة وعدم التكرار
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+
+  // 1. فحص ملفات PDF عبر استخراج النص والتأكد من أنه وصل بريدي موب/بريد الجزائر
+  if (isPdf) {
+    try {
+      ocrStatus.hidden = false;
+      ocrBar.style.width = '45%';
+      ocrStatusText.textContent = 'يتم التحقق من محتوى ملف PDF...';
+      const pdfText = await extractPdfText(file);
+      const signals = hasReceiptTextSignals(pdfText, expectedAmount);
+
+      if (!signals.hasReceiptSignals) {
+        return {
+          ok: false,
+          reason: 'ملف PDF المرفق لا يطابق شكل وصل دفع بريدي موب أو بريد الجزائر. يرجى رفع وصل الدفع الصحيح.',
+        };
+      }
+
+      return {
+        ok: true,
+        extractedRef: signals.extractedRef,
+        verifyMode: signals.hasAmount ? '✔ وصل PDF (تم التحقق)' : '📄 وصل PDF لبريد الجزائر',
+      };
+    } catch {
+      return {
+        ok: false,
+        reason: 'تعذر قراءة ملف PDF أو أنه غير صالح كوصل دفع. يرجى التأكد من الملف.',
+      };
+    }
+  }
+
+  // 2. رفض أي صيغة غير صورة وغير PDF (مثل ملفات عشوائية نصية أو برامج)
   if (!isImageFile(file)) {
-    return { ok: true, extractedRef: '', verifyMode: 'ملف PDF / مستند' };
+    return {
+      ok: false,
+      reason: 'صيغة الملف غير مدعومة كوصل دفع. يرجى رفع صورة للوصل أو ملف PDF الخاص ببريدي موب.',
+    };
   }
 
-  const dim = await checkImageDimensions(file);
-  if (!dim.ok) {
-    return { ok: false, reason: 'أبعاد الصورة صغيرة جداً أو تالفة. يرجى رفع صورة أوضح للوصل.' };
+  // 3. فحص الشكل البصري للصورة
+  const visuals = await analyzeReceiptVisuals(file);
+  if (!visuals.ok) {
+    return { ok: false, reason: 'أبعاد الصورة صغيرة جداً أو تالفة. يرجى رفع صورة واضحة للوصل.' };
   }
 
-  // إذا تعذر تحميل OCR، نقبل الصورة الصالحة مع وضع علامة للمراجعة
+  // صور داكنة جداً بدون خلفية ورقية ولا شريط أصفر غالباً ليست وصولات
+  const looksLikeDocument = visuals.lightRatio >= 0.25 || visuals.yellowRatio >= 0.015;
+  if (!looksLikeDocument) {
+    return {
+      ok: false,
+      reason: 'الصورة المرفقة لا تطابق شكل وصل الدفع (خلفية داكنة/غير ورقية). يرجى رفع صورة واضحة للوصل.',
+    };
+  }
+
   if (typeof window.Tesseract === 'undefined') {
-    return { ok: true, extractedRef: '', verifyMode: 'وصل مصوّر (للمراجعة)' };
+    if (visuals.lightRatio >= 0.45 && visuals.yellowRatio >= 0.015) {
+      return { ok: true, extractedRef: '', verifyMode: '📷 وصل يدوي SFP 01' };
+    }
+    return { ok: false, reason: 'تعذر تشغيل محرك التحقق. يرجى المحاولة مجدداً.' };
   }
 
   try {
@@ -440,38 +618,38 @@ async function verifyReceiptAutomatically(file, expectedAmount) {
         if (m.status === 'recognizing text' && typeof m.progress === 'number') {
           const pct = Math.max(15, Math.round(m.progress * 100));
           ocrBar.style.width = `${pct}%`;
-          ocrStatusText.textContent = `جاري فحص الوصل (${pct}%)...`;
+          ocrStatusText.textContent = `يتم التحقق من شكل وبيانات الوصل (${pct}%)...`;
         }
       },
     });
 
     const text = (result?.data?.text || '').trim();
-    const compact = text.toLowerCase().replace(/[\s,._-]+/g, '');
+    const signals = hasReceiptTextSignals(text, expectedAmount);
+    const isYellowSfp01Slip = visuals.yellowRatio >= 0.01 && visuals.lightRatio >= 0.25;
 
-    const amountStr = String(expectedAmount);
-    const hasAmount =
-      new RegExp(`(^|[^0-9])${amountStr}([.,]00)?([^0-9]|$)`).test(text) ||
-      compact.includes(`${amountStr}da`) ||
-      compact.includes(`${amountStr}dzd`);
-
-    const hasRip =
-      compact.includes('0019994233') ||
-      compact.includes('19994233') ||
-      compact.includes('00799999001999423376');
-
-    const refMatch = text.match(/(?:ref|réf|reference|référence|id|n°|numéro)[:\s#-]*([A-Z0-9-]{6,20})/i);
-    const extractedRef = refMatch ? refMatch[1].trim() : '';
+    if (!signals.hasReceiptSignals && !isYellowSfp01Slip) {
+      return {
+        ok: false,
+        reason: 'الصورة المرفقة لا تطابق شكل وصل الدفع (بريدي موب أو وصل البريد SFP 01). يرجى رفع وصل دفع حقيقي وواضح.',
+      };
+    }
 
     const verifyMode =
-      hasAmount && hasRip
+      signals.hasAmount && signals.hasRip
         ? '✔ تم التحقق (OCR)'
-        : hasAmount
-          ? '✔ مطابقة المبلغ (OCR)'
-          : '📷 وصل مصوّر / يدوي';
+        : signals.hasReceiptSignals
+          ? '✔ وصل مقروء (OCR)'
+          : '📷 وصل يدوي SFP 01';
 
-    return { ok: true, extractedRef, verifyMode };
+    return { ok: true, extractedRef: signals.extractedRef, verifyMode };
   } catch {
-    return { ok: true, extractedRef: '', verifyMode: '📷 وصل مصوّر / يدوي' };
+    if (visuals.yellowRatio >= 0.015 && visuals.lightRatio >= 0.35) {
+      return { ok: true, extractedRef: '', verifyMode: '📷 وصل يدوي SFP 01' };
+    }
+    return {
+      ok: false,
+      reason: 'تعذر التحقق من الصورة المرفقة كوصل دفع. يرجى رفع صورة أوضح للوصل.',
+    };
   }
 }
 
