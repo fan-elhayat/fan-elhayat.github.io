@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=12" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
-  <script src="app.js?v=11" defer></script>
+  <script src="app.js?v=12" defer></script>
 </head>
 <body>
   <header class="hero no-print">
@@ -120,7 +120,7 @@
           <span class="step-num">3</span>
           <div>
             <h2>معلومات الزبون ووصل الدفع</h2>
-            <p class="step-sub">يتم فحص وضوح الوصل ومطابقة المبلغ ورقم الحساب آلياً قبل إصدار التذاكر</p>
+            <p class="step-sub">يتم التحقق من وضوح الوصل ومطابقة المبلغ ورقم الحساب قبل إصدار التذاكر</p>
           </div>
         </div>
 
@@ -150,7 +150,7 @@
           </div>
 
           <div class="form-group form-group-full">
-            <label for="receiptRef">رقم العملية / مرجع الوصل (اختياري — يُستخرج آلياً إن وُجد)</label>
+            <label for="receiptRef">رقم العملية / مرجع الوصل (اختياري — يُستخرج إن وُجد)</label>
             <input type="text" id="receiptRef" name="receiptRef" dir="ltr" placeholder="مثال: 123456789" />
             <span class="field-error" id="err-receiptRef"></span>
           </div>
@@ -181,12 +181,12 @@
           <div class="ocr-bar-wrap">
             <div id="ocr-bar" class="ocr-bar"></div>
           </div>
-          <p id="ocr-status-text">جاري فحص وضوح الوصل والتحقق آلياً...</p>
+          <p id="ocr-status-text">جاري التحقق من الوصل...</p>
         </div>
 
         <div class="form-actions">
           <button type="submit" class="btn-primary" id="submit-btn">
-            <span>تحقق آلياً وأصدر التذاكر مع QR</span>
+            <span>يتم التحقق وإصدار التذاكر مع QR</span>
             <span aria-hidden="true">🎟️</span>
           </button>
         </div>

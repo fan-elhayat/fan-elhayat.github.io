@@ -433,7 +433,7 @@ async function verifyReceiptAutomatically(file, expectedAmount) {
   try {
     ocrStatus.hidden = false;
     ocrBar.style.width = '10%';
-    ocrStatusText.textContent = 'جاري فحص الوصل آلياً...';
+    ocrStatusText.textContent = 'يتم التحقق من الوصل...';
 
     const result = await window.Tesseract.recognize(file, 'eng+fra', {
       logger: (m) => {
@@ -464,7 +464,7 @@ async function verifyReceiptAutomatically(file, expectedAmount) {
 
     const verifyMode =
       hasAmount && hasRip
-        ? '✔ موثق آلياً (OCR)'
+        ? '✔ تم التحقق (OCR)'
         : hasAmount
           ? '✔ مطابقة المبلغ (OCR)'
           : '📷 وصل مصوّر / يدوي';
@@ -759,7 +759,7 @@ form.addEventListener('submit', async (e) => {
   state.isProcessing = true;
   submitBtn.disabled = true;
   const origBtnHtml = submitBtn.innerHTML;
-  submitBtn.innerHTML = '<span>جاري الفحص الآلي للوصل...</span>';
+  submitBtn.innerHTML = '<span>يتم التحقق من الوصل...</span>';
 
   try {
     const show = SHOWS.find((s) => s.id === state.selectedShowId);
