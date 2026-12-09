@@ -38,7 +38,7 @@ const ADMIN_PIN = '2026';
 const CHARGILY_WORKER_URL = 'https://fan-elhayat-pay.kd9041470.workers.dev';
 
 const state = {
-  selectedShowId: null,
+  selectedShowIds: [],
   paidCount: 1,
   paymentMethod: 'chargily',
   receiptFile: null,
@@ -112,26 +112,40 @@ const contactBanner = document.getElementById('contact-banner');
 /**
  * حساب عدد التذاكر والمبلغ (عرض ادفع 4 واحصل على الخامسة مجاناً)
  */
-function getOrderSummary(paidCount = state.paidCount) {
-  const freeCount = Math.floor(paidCount / 4);
-  const totalTickets = paidCount + freeCount;
-  const totalAmount = paidCount * TICKET_PRICE;
-  return { paidCount, freeCount, totalTickets, totalAmount };
+function getOrderSummary(paidCount = state.paidCount, showCount = Math.max(1, state.selectedShowIds.length)) {
+  const freePerShow = Math.floor(paidCount / 4);
+  const ticketsPerShow = paidCount + freePerShow;
+  const freeCount = freePerShow * showCount;
+  const totalTickets = ticketsPerShow * showCount;
+  const totalAmount = paidCount * showCount * TICKET_PRICE;
+  return {
+    paidCount,
+    freePerShow,
+    ticketsPerShow,
+    freeCount,
+    totalTickets,
+    totalAmount,
+    showCount,
+  };
 }
 
 function updateSummaryUI() {
-  const { freeCount, totalTickets, totalAmount } = getOrderSummary();
+  const { freeCount, totalTickets, totalAmount, showCount } = getOrderSummary();
   step2Amount.textContent = `${totalAmount} دج`;
-  labelAmount.textContent = `${totalAmount} دج`;
-  summaryAmount.textContent = `${totalAmount} دج (دينار جزائري)`;
+  if (labelAmount) labelAmount.textContent = `${totalAmount} دج`;
+  summaryAmount.textContent =
+    showCount > 1
+      ? `${totalAmount} دج (${state.paidCount * TICKET_PRICE} دج × ${showCount} عروض)`
+      : `${totalAmount} دج (دينار جزائري)`;
+  const showSuffix = showCount > 1 ? ` — للعرضين معاً` : '';
   summaryTickets.textContent =
     freeCount > 0
-      ? `${totalTickets} تذاكر (${state.paidCount} مدفوعة + ${freeCount} مجانية 🎁)`
+      ? `${totalTickets} تذاكر (${state.paidCount * showCount} مدفوعة + ${freeCount} مجانية 🎁)${showSuffix}`
       : totalTickets === 2
-        ? '2 تذكرتان'
+        ? `2 تذكرتان${showSuffix}`
         : totalTickets === 1
           ? '1 تذكرة'
-          : `${totalTickets} تذاكر`;
+          : `${totalTickets} تذاكر${showSuffix}`;
 }
 
 /**
@@ -163,7 +177,7 @@ function renderShows() {
     card.type = 'button';
     card.className = 'show-card';
     card.dataset.showId = show.id;
-    card.setAttribute('role', 'radio');
+    card.setAttribute('role', 'checkbox');
     card.setAttribute('aria-checked', 'false');
 
     card.innerHTML = `
@@ -181,7 +195,7 @@ function renderShows() {
           <li>📍 ${show.venue}</li>
           <li>🎭 ${show.director}</li>
         </ul>
-        <div class="show-select-indicator">اختر هذا العرض</div>
+        <div class="show-select-indicator">اختر هذا العرض (يمكن اختيار العرضين)</div>
       </div>
     `;
 
@@ -191,16 +205,22 @@ function renderShows() {
 }
 
 function selectShow(showId) {
-  state.selectedShowId = showId;
+  const idx = state.selectedShowIds.indexOf(showId);
+  if (idx >= 0) {
+    state.selectedShowIds.splice(idx, 1);
+  } else {
+    state.selectedShowIds.push(showId);
+  }
   showError.hidden = true;
 
   document.querySelectorAll('.show-card').forEach((card) => {
-    const isSelected = card.dataset.showId === showId;
+    const isSelected = state.selectedShowIds.includes(card.dataset.showId);
     card.classList.toggle('selected', isSelected);
     card.setAttribute('aria-checked', String(isSelected));
     const indicator = card.querySelector('.show-select-indicator');
-    indicator.textContent = isSelected ? '✔ تم اختيار هذا العرض' : 'اختر هذا العرض';
+    indicator.textContent = isSelected ? '✔ تم اختيار هذا العرض' : 'اختر هذا العرض (يمكن اختيار العرضين)';
   });
+  updateSummaryUI();
 }
 
 qtyGrid.addEventListener('click', (e) => {
@@ -340,7 +360,7 @@ function normalizePhone(raw) {
 function validateBasicFields() {
   let valid = true;
 
-  if (!state.selectedShowId) {
+  if (!state.selectedShowIds.length) {
     showError.hidden = false;
     valid = false;
   } else {
@@ -840,39 +860,43 @@ function downloadSingleTicketPng(ticket, qrContainer) {
 /**
  * عرض جميع التذاكر الصادرة مع رموز QR مستقلة
  */
-function renderTickets(order) {
+function renderTickets(ordersInput) {
+  const orders = Array.isArray(ordersInput) ? ordersInput : [ordersInput];
   ticketsList.innerHTML = '';
-  const total = order.ticketIds.length;
+  const total = orders.reduce((sum, o) => sum + o.ticketIds.length, 0);
   successTitle.textContent =
     total > 1
-      ? `تم التحقق من الوصل وإصدار ${total} تذاكر بنجاح!`
-      : 'تم التحقق من الوصل وإصدار تذكرتك بنجاح!';
+      ? `تم تأكيد الدفع وإصدار ${total} تذاكر بنجاح!`
+      : 'تم تأكيد الدفع وإصدار تذكرتك بنجاح!';
 
-  order.ticketIds.forEach((ticketId, idx) => {
-    const isFree = order.freeCount > 0 && idx >= order.paidCount;
-    const ticketData = {
-      ticketId,
-      isFree,
-      firstName: order.firstName,
-      lastName: order.lastName,
-      phone: order.phone,
-      email: order.email,
-      receiptRef: order.receiptRef,
-      receiptName: order.receiptName,
-      totalAmount: order.totalAmount,
-      issuedAt: order.issuedAt,
-      show: order.show,
-    };
+  let globalIdx = 0;
+  orders.forEach((order) => {
+    order.ticketIds.forEach((ticketId, idx) => {
+      globalIdx += 1;
+      const isFree = order.freeCount > 0 && idx >= order.paidCount;
+      const ticketData = {
+        ticketId,
+        isFree,
+        firstName: order.firstName,
+        lastName: order.lastName,
+        phone: order.phone,
+        email: order.email,
+        receiptRef: order.receiptRef,
+        receiptName: order.receiptName,
+        totalAmount: order.totalAmount,
+        issuedAt: order.issuedAt,
+        show: order.show,
+      };
 
-    const wrap = document.createElement('div');
-    wrap.className = 'ticket-item-wrap';
+      const wrap = document.createElement('div');
+      wrap.className = 'ticket-item-wrap';
 
-    const card = document.createElement('article');
-    card.className = 'ticket-card';
-    card.innerHTML = `
+      const card = document.createElement('article');
+      card.className = 'ticket-card';
+      card.innerHTML = `
       <div class="ticket-top">
         <div class="ticket-brand">
-          <span class="ticket-org">جمعية فن الحياة الثقافية — تيارت (${idx + 1} / ${total})</span>
+          <span class="ticket-org">جمعية فن الحياة الثقافية — تيارت (${globalIdx} / ${total})</span>
           <h2>${order.show.badge} — ${order.show.title}</h2>
           <p class="ticket-show-meta">${order.show.date} • الساعة ${order.show.time}</p>
           ${isFree ? '<span class="ticket-free-tag">🎁 تذكرة مجانية (عرض 4 + 1)</span>' : ''}
@@ -967,12 +991,13 @@ function renderTickets(order) {
     const dlBtn = document.createElement('button');
     dlBtn.type = 'button';
     dlBtn.className = 'btn-secondary no-print';
-    dlBtn.textContent = `📥 تحميل التذكرة (${idx + 1}) كصورة PNG`;
+    dlBtn.textContent = `📥 تحميل التذكرة (${globalIdx}) كصورة PNG`;
     dlBtn.addEventListener('click', () => downloadSingleTicketPng(ticketData, qrBox));
 
     wrap.appendChild(card);
     wrap.appendChild(dlBtn);
     ticketsList.appendChild(wrap);
+    });
   });
 
   bookingSection.hidden = true;
@@ -1052,11 +1077,6 @@ async function handleChargilyReturn() {
       return;
     }
 
-    const baseCode = generateBaseCode();
-    const ticketIds = Array.from({ length: pending.totalTickets }, (_, i) =>
-      pending.totalTickets === 1 ? baseCode : `${baseCode}-${i + 1}`,
-    );
-
     const issuedAt = new Date().toLocaleString('en-GB', {
       year: 'numeric',
       month: '2-digit',
@@ -1065,30 +1085,47 @@ async function handleChargilyReturn() {
       minute: '2-digit',
     });
 
-    const order = {
-      id: baseCode,
-      showId: pending.show.id,
-      show: pending.show,
-      firstName: pending.firstName,
-      lastName: pending.lastName,
-      phone: pending.phone,
-      email: pending.email,
-      paidCount: pending.paidCount,
-      freeCount: pending.freeCount,
-      totalTickets: pending.totalTickets,
-      totalAmount: pending.totalAmount,
-      receiptRef: checkoutId,
-      receiptName: 'Chargily Pay (Edahabia/CIB)',
-      receiptHash: `chargily-${checkoutId}`,
-      verifyMode: '💳 مدفوع بالذهبية / CIB (Chargily)',
-      ticketIds,
-      issuedAt,
-    };
+    const pendingShows = Array.isArray(pending.shows) && pending.shows.length
+      ? pending.shows
+      : pending.show
+        ? [pending.show]
+        : [];
+    const perShowPaid = pending.paidCount || 1;
+    const perShowFree = Math.floor(perShowPaid / 4);
+    const perShowTotalTickets = perShowPaid + perShowFree;
+    const perShowAmount = perShowPaid * TICKET_PRICE;
 
-    saveBooking(order);
+    const orders = pendingShows.map((showItem) => {
+      const baseCode = generateBaseCode();
+      const ticketIds = Array.from({ length: perShowTotalTickets }, (_, i) =>
+        perShowTotalTickets === 1 ? baseCode : `${baseCode}-${i + 1}`,
+      );
+      const order = {
+        id: baseCode,
+        showId: showItem.id,
+        show: showItem,
+        firstName: pending.firstName,
+        lastName: pending.lastName,
+        phone: pending.phone,
+        email: pending.email,
+        paidCount: perShowPaid,
+        freeCount: perShowFree,
+        totalTickets: perShowTotalTickets,
+        totalAmount: perShowAmount,
+        receiptRef: checkoutId,
+        receiptName: 'Chargily Pay (Edahabia/CIB)',
+        receiptHash: `chargily-${checkoutId}`,
+        verifyMode: '💳 مدفوع بالذهبية / CIB (Chargily)',
+        ticketIds,
+        issuedAt,
+      };
+      saveBooking(order);
+      return order;
+    });
+
     localStorage.removeItem(PENDING_CHARGILY_KEY);
     window.history.replaceState({}, document.title, window.location.pathname);
-    renderTickets(order);
+    renderTickets(orders);
   } catch {
     setPaymentMethod('chargily');
     if (chargilyReturnError) {
@@ -1115,7 +1152,7 @@ form.addEventListener('submit', async (e) => {
       : '<span>يتم التحقق من الوصل...</span>';
 
   try {
-    const show = SHOWS.find((s) => s.id === state.selectedShowId);
+    const selectedShows = SHOWS.filter((s) => state.selectedShowIds.includes(s.id));
     const { paidCount, freeCount, totalTickets, totalAmount } = getOrderSummary();
     const phone = normalizePhone(phoneInput.value);
     const email = emailInput.value.trim().toLowerCase();
@@ -1140,14 +1177,15 @@ form.addEventListener('submit', async (e) => {
         return;
       }
 
+      const showTitleCombined = selectedShows.map((s) => `${s.badge} (${s.title})`).join(' + ');
       const res = await fetch(`${CHARGILY_WORKER_URL}/create-checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amount: totalAmount,
-          showId: show.id,
-          showTitle: show.title,
-          paidCount,
+          showId: selectedShows.map((s) => s.id).join(','),
+          showTitle: showTitleCombined,
+          paidCount: paidCount * selectedShows.length,
           freeCount,
           totalTickets,
           firstName: firstNameInput.value.trim(),
@@ -1170,7 +1208,7 @@ form.addEventListener('submit', async (e) => {
         PENDING_CHARGILY_KEY,
         JSON.stringify({
           checkoutId: data.checkout_id,
-          show,
+          shows: selectedShows,
           firstName: firstNameInput.value.trim(),
           lastName: lastNameInput.value.trim(),
           phone,
@@ -1185,6 +1223,8 @@ form.addEventListener('submit', async (e) => {
       window.location.href = data.checkout_url;
       return;
     }
+
+    const show = selectedShows[0];
 
     const manualRef = receiptRefInput.value.trim();
     const fileHash = await computeFileHash(state.receiptFile);
@@ -1254,8 +1294,8 @@ form.addEventListener('submit', async (e) => {
     state.isProcessing = false;
     submitBtn.disabled = false;
     submitBtn.innerHTML = origBtnHtml;
-    ocrStatus.hidden = true;
-    ocrBar.style.width = '0%';
+    if (ocrStatus) ocrStatus.hidden = true;
+    if (ocrBar) ocrBar.style.width = '0%';
   }
 });
 
@@ -1274,8 +1314,9 @@ printTicketBtn.addEventListener('click', () => {
 newBookingBtn.addEventListener('click', () => {
   form.reset();
   clearReceiptFile();
-  state.selectedShowId = null;
+  state.selectedShowIds = [];
   renderShows();
+  updateSummaryUI();
   ticketSection.hidden = true;
   bookingSection.hidden = false;
   window.scrollTo({ top: 0, behavior: 'smooth' });

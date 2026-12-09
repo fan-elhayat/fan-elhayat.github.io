@@ -52,7 +52,7 @@ export default {
       try {
         const body = await request.json();
         const amount = Number(body.amount);
-        if (![200, 400, 600, 800].includes(amount)) {
+        if (![200, 400, 600, 800, 1200, 1600].includes(amount)) {
           return jsonResponse({ error: 'Invalid ticket amount' }, 400, origin);
         }
 

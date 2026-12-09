@@ -8,19 +8,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=22" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="app.js?v=21" defer></script>
+  <script src="app.js?v=22" defer></script>
 </head>
 <body>
   <header class="hero no-print">
     <div class="hero-overlay"></div>
     <div class="container hero-content">
+      <p class="org-subtitle">الجمهورية الجزائرية الديمقراطية الشعبية • بإشراف وزارة الثقافة والفنون</p>
       <div class="badge-row">
         <span class="pill">الطبعة الثانية في نسختها الوطنية</span>
         <span class="pill pill-gold">ولاية تيارت</span>
       </div>
-      <p class="org-subtitle">الجمهورية الجزائرية الديمقراطية الشعبية • بإشراف وزارة الثقافة والفنون</p>
       <h1>جمعية فن الحياة الثقافية - تيارت</h1>
       <p class="hero-desc">
         الأيام التكوينية للمسرح والفنون الدرامية — الطبعة الثانية في نسختها الوطنية
@@ -44,14 +44,14 @@
           <span class="step-num">1</span>
           <div>
             <h2>العروض المسرحية المسائية — اختر العرض وعدد التذاكر</h2>
-            <p class="step-sub">عرض خاص: عند شراء 4 تذاكر (800 دج) تحصل على التذكرة الخامسة مجاناً (5 تذاكر)</p>
+            <p class="step-sub">يمكنك اختيار عرض واحد أو حجز العرضين معاً • عرض خاص: عند شراء 4 تذاكر (800 دج) تحصل على التذكرة الخامسة مجاناً (5 تذاكر)</p>
           </div>
         </div>
 
-        <div id="shows-grid" class="shows-grid" role="radiogroup" aria-label="العروض المسرحية المتاحة">
+        <div id="shows-grid" class="shows-grid" role="group" aria-label="العروض المسرحية المتاحة">
           <!-- Populated dynamically by app.js -->
         </div>
-        <p id="show-error" class="field-error" hidden>يرجى اختيار العرض المسرحي أولاً.</p>
+        <p id="show-error" class="field-error" hidden>يرجى اختيار عرض مسرحي واحد على الأقل.</p>
 
         <div class="qty-section">
           <label class="qty-title">اختر عدد التذاكر:</label>
