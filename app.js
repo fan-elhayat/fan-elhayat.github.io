@@ -397,7 +397,7 @@ function checkImageDimensions(file) {
     const url = URL.createObjectURL(file);
     img.onload = () => {
       URL.revokeObjectURL(url);
-      resolve({ ok: img.naturalWidth >= 220 && img.naturalHeight >= 220, width: img.naturalWidth, height: img.naturalHeight });
+      resolve({ ok: img.naturalWidth >= 100 && img.naturalHeight >= 60, width: img.naturalWidth, height: img.naturalHeight });
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
@@ -417,79 +417,62 @@ async function verifyReceiptAutomatically(file, expectedAmount) {
 
   // الملفات غير الصورية (مثل PDF أو أي صيغة أخرى) تُقبل مع التحقق من البصمة وعدم التكرار
   if (!isImageFile(file)) {
-    return { ok: true, extractedRef: '', confidence: 100 };
+    return { ok: true, extractedRef: '', verifyMode: 'ملف PDF / مستند' };
   }
 
   const dim = await checkImageDimensions(file);
   if (!dim.ok) {
-    return { ok: false, reason: 'أبعاد الصورة صغيرة جداً أو تالفة. يرجى رفع لقطة شاشة واضحة للوصل.' };
+    return { ok: false, reason: 'أبعاد الصورة صغيرة جداً أو تالفة. يرجى رفع صورة أوضح للوصل.' };
   }
 
+  // إذا تعذر تحميل OCR، نقبل الصورة الصالحة مع وضع علامة للمراجعة
   if (typeof window.Tesseract === 'undefined') {
-    return { ok: false, reason: 'تعذر تحميل محرك الفحص الآلي (Tesseract). يرجى التحقق من الاتصال بالإنترنت والمحاولة مجدداً.' };
+    return { ok: true, extractedRef: '', verifyMode: 'وصل مصوّر (للمراجعة)' };
   }
 
-  ocrStatus.hidden = false;
-  ocrBar.style.width = '10%';
-  ocrStatusText.textContent = 'جاري قراءة بيانات الوصل آلياً...';
+  try {
+    ocrStatus.hidden = false;
+    ocrBar.style.width = '10%';
+    ocrStatusText.textContent = 'جاري فحص الوصل آلياً...';
 
-  const result = await window.Tesseract.recognize(file, 'eng+fra', {
-    logger: (m) => {
-      if (m.status === 'recognizing text' && typeof m.progress === 'number') {
-        const pct = Math.max(15, Math.round(m.progress * 100));
-        ocrBar.style.width = `${pct}%`;
-        ocrStatusText.textContent = `جاري فحص وضوح الوصل ومطابقة المبلغ (${pct}%)...`;
-      }
-    },
-  });
+    const result = await window.Tesseract.recognize(file, 'eng+fra', {
+      logger: (m) => {
+        if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+          const pct = Math.max(15, Math.round(m.progress * 100));
+          ocrBar.style.width = `${pct}%`;
+          ocrStatusText.textContent = `جاري فحص الوصل (${pct}%)...`;
+        }
+      },
+    });
 
-  const text = (result?.data?.text || '').trim();
-  const confidence = result?.data?.confidence || 0;
-  const compact = text.toLowerCase().replace(/[\s,._-]+/g, '');
+    const text = (result?.data?.text || '').trim();
+    const compact = text.toLowerCase().replace(/[\s,._-]+/g, '');
 
-  // التحقق من وضوح الوصل
-  if (text.length < 18 || confidence < 25) {
-    return {
-      ok: false,
-      reason: 'الصورة غير واضحة أو لا تحتوي على نص مقروء. يرجى تصوير/التقاط الوصل بشكل أوضح.',
-    };
+    const amountStr = String(expectedAmount);
+    const hasAmount =
+      new RegExp(`(^|[^0-9])${amountStr}([.,]00)?([^0-9]|$)`).test(text) ||
+      compact.includes(`${amountStr}da`) ||
+      compact.includes(`${amountStr}dzd`);
+
+    const hasRip =
+      compact.includes('0019994233') ||
+      compact.includes('19994233') ||
+      compact.includes('00799999001999423376');
+
+    const refMatch = text.match(/(?:ref|réf|reference|référence|id|n°|numéro)[:\s#-]*([A-Z0-9-]{6,20})/i);
+    const extractedRef = refMatch ? refMatch[1].trim() : '';
+
+    const verifyMode =
+      hasAmount && hasRip
+        ? '✔ موثق آلياً (OCR)'
+        : hasAmount
+          ? '✔ مطابقة المبلغ (OCR)'
+          : '📷 وصل مصوّر / يدوي';
+
+    return { ok: true, extractedRef, verifyMode };
+  } catch {
+    return { ok: true, extractedRef: '', verifyMode: '📷 وصل مصوّر / يدوي' };
   }
-
-  // التحقق من وجود المبلغ المطلوب (200 / 400 / 600 / 800)
-  const amountStr = String(expectedAmount);
-  const hasAmount =
-    new RegExp(`(^|[^0-9])${amountStr}([.,]00)?([^0-9]|$)`).test(text) ||
-    compact.includes(`${amountStr}da`) ||
-    compact.includes(`${amountStr}dzd`);
-
-  if (!hasAmount) {
-    return {
-      ok: false,
-      reason: `لم يتم العثور على المبلغ المطلوب (${expectedAmount} دج) داخل الوصل المرفق.`,
-    };
-  }
-
-  // التحقق من رقم الحساب المستلم أو كلمات بريدي موب / بريد الجزائر
-  const hasRip =
-    compact.includes('0019994233') ||
-    compact.includes('19994233') ||
-    compact.includes('00799999001999423376');
-
-  const keywords = ['baridimob', 'poste', 'ccp', 'rip', 'dzd', 'montant', 'transfert', 'paiement', 'reference', 'succes', 'recu'];
-  const matchedKeywords = keywords.filter((kw) => compact.includes(kw));
-
-  if (!hasRip && matchedKeywords.length < 2) {
-    return {
-      ok: false,
-      reason: 'لم يتم التعرف على هذا الملف كوصل دفع بريدي موب / CCP صالح أو لا يظهر فيه رقم الحساب المستلم.',
-    };
-  }
-
-  // محاولة استخراج رقم العملية آلياً إن لم يدخله المستخدم
-  const refMatch = text.match(/(?:ref|réf|reference|référence|id|n°|numéro)[:\s#-]*([A-Z0-9-]{6,20})/i);
-  const extractedRef = refMatch ? refMatch[1].trim() : '';
-
-  return { ok: true, extractedRef, confidence: Math.round(confidence) };
 }
 
 /**
@@ -848,6 +831,7 @@ form.addEventListener('submit', async (e) => {
       receiptRef: finalRef,
       receiptName: state.receiptFile.name,
       receiptHash: fileHash,
+      verifyMode: ocrResult.verifyMode || '📷 وصل مصوّر / يدوي',
       ticketIds,
       issuedAt,
     };
@@ -955,7 +939,7 @@ function renderAdminDashboard() {
       <td>${b.show?.badge || b.showId}</td>
       <td>${b.totalTickets}</td>
       <td>${b.totalAmount} دج</td>
-      <td dir="ltr">${b.receiptRef || b.receiptName}</td>
+      <td dir="ltr">${b.receiptRef || b.receiptName}${b.verifyMode ? ` (${b.verifyMode})` : ''}</td>
       <td dir="ltr">${b.ticketIds.join(', ')}</td>
       <td dir="ltr">${b.issuedAt}</td>
     `;
