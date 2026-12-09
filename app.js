@@ -477,8 +477,11 @@ function hasReceiptTextSignals(text, expectedAmount) {
   const hasRip =
     compact.includes('0019994233') ||
     compact.includes('19994233') ||
-    compact.includes('00799999001999423376') ||
-    compact.includes('00799999');
+    compact.includes('00799999001999423376');
+
+  // اكتشاف إذا كان الوصل يحتوي على رقم RIP آخر لا يطابق حساب الجمعية
+  const otherRipMatch = compact.match(/00799999\d{12}/);
+  const hasWrongRip = Boolean(otherRipMatch && !hasRip);
 
   const latinKeywords = [
     'baridimob',
@@ -533,6 +536,7 @@ function hasReceiptTextSignals(text, expectedAmount) {
   return {
     hasAmount,
     hasRip,
+    hasWrongRip,
     hasReceiptSignals: hasRip || matchedLatin >= 1 || matchedArabic >= 2,
     extractedRef,
   };
@@ -564,10 +568,24 @@ async function verifyReceiptAutomatically(file, expectedAmount) {
         };
       }
 
+      if (signals.hasWrongRip || !signals.hasRip) {
+        return {
+          ok: false,
+          reason: 'رقم الحساب المستلم داخل وصل PDF لا يطابق حساب الجمعية (007 99999 0019994233 76).',
+        };
+      }
+
+      if (!signals.hasAmount) {
+        return {
+          ok: false,
+          reason: `المبلغ الموجود داخل وصل PDF لا يطابق المبلغ المطلوب (${expectedAmount} دج).`,
+        };
+      }
+
       return {
         ok: true,
         extractedRef: signals.extractedRef,
-        verifyMode: signals.hasAmount ? '✔ وصل PDF (تم التحقق)' : '📄 وصل PDF لبريد الجزائر',
+        verifyMode: '✔ وصل PDF موثق (المبلغ + الحساب)',
       };
     } catch {
       return {
@@ -633,11 +651,26 @@ async function verifyReceiptAutomatically(file, expectedAmount) {
       };
     }
 
+    if (signals.hasWrongRip) {
+      return {
+        ok: false,
+        reason: 'رقم الحساب المستلم داخل الوصل لا يطابق حساب الجمعية (007 99999 0019994233 76).',
+      };
+    }
+
+    // إذا تمكن OCR من قراءة بيانات الوصل، يجب أن يطابق المبلغ المطلوب
+    if (signals.hasReceiptSignals && !signals.hasAmount) {
+      return {
+        ok: false,
+        reason: `المبلغ الموجود داخل الوصل لا يطابق المبلغ المطلوب (${expectedAmount} دج).`,
+      };
+    }
+
     const verifyMode =
       signals.hasAmount && signals.hasRip
-        ? '✔ تم التحقق (OCR)'
-        : signals.hasReceiptSignals
-          ? '✔ وصل مقروء (OCR)'
+        ? '✔ تم التحقق (المبلغ + الحساب)'
+        : signals.hasAmount
+          ? '✔ تم التحقق من المبلغ (OCR)'
           : '📷 وصل يدوي SFP 01';
 
     return { ok: true, extractedRef: signals.extractedRef, verifyMode };
