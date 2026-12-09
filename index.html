@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=17" />
+  <link rel="stylesheet" href="styles.css?v=18" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
-  <script src="app.js?v=17" defer></script>
+  <script src="app.js?v=18" defer></script>
 </head>
 <body>
   <header class="hero no-print">
@@ -83,36 +83,54 @@
         <div class="step-header">
           <span class="step-num">2</span>
           <div>
-            <h2>معلومات الدفع (<span id="step2-amount">200 دج</span>)</h2>
-            <p class="step-sub">قم بتحويل المبلغ المطلوب عبر بريدي موب (BaridiMob) أو CCP ثم أرفق صورة واضحة لوصل الدفع</p>
+            <h2>اختر طريقة الدفع (<span id="step2-amount">200 دج</span>)</h2>
+            <p class="step-sub">ادفع إلكترونياً بالبطاقة الذهبية / CIB لإصدار فوري بدون وصل، أو عبر بريدي موب / مكتب البريد</p>
           </div>
         </div>
 
-        <div class="rip-box">
-          <div class="rip-details">
-            <div class="rip-row">
-              <span class="rip-label">رقم الحساب البريدي (RIP):</span>
-              <div class="rip-value-wrap">
-                <code id="rip-code" dir="ltr">007 99999 0019994233 76</code>
-                <button type="button" id="copy-rip-btn" class="btn-copy" title="نسخ رقم RIP">
-                  نسخ
-                </button>
+        <div id="pay-method-grid" class="pay-method-grid" role="radiogroup" aria-label="طريقة الدفع">
+          <button type="button" class="pay-method-card" data-method="chargily">
+            <strong>💳 البطاقة الذهبية (Edahabia) / CIB</strong>
+            <span>دفع إلكتروني آلي — بدون رفع وصل</span>
+          </button>
+          <button type="button" class="pay-method-card selected" data-method="manual">
+            <strong>📄 بريدي موب / مكتب البريد</strong>
+            <span>تحويل عبر RIP مع إرفاق الوصل</span>
+          </button>
+        </div>
+
+        <div id="chargily-box" class="chargily-box" hidden>
+          <p>سيتم تحويلك إلى بوابة الدفع الرسمية <strong>Chargily Pay</strong> لإتمام الدفع بالبطاقة الذهبية أو CIB، ثم تعود تلقائياً لإصدار تذاكرك برمز QR.</p>
+          <p id="chargily-return-error" class="field-error" hidden></p>
+        </div>
+
+        <div id="manual-rip-box">
+          <div class="rip-box">
+            <div class="rip-details">
+              <div class="rip-row">
+                <span class="rip-label">رقم الحساب البريدي (RIP):</span>
+                <div class="rip-value-wrap">
+                  <code id="rip-code" dir="ltr">007 99999 0019994233 76</code>
+                  <button type="button" id="copy-rip-btn" class="btn-copy" title="نسخ رقم RIP">
+                    نسخ
+                  </button>
+                </div>
+              </div>
+              <div class="rip-row">
+                <span class="rip-label">عدد التذاكر التي ستصدر:</span>
+                <strong id="summary-tickets" class="rip-value">1 تذكرة</strong>
+              </div>
+              <div class="rip-row">
+                <span class="rip-label">المبلغ المطلوب تحويله:</span>
+                <span id="summary-amount" class="rip-amount">200 دج (دينار جزائري)</span>
               </div>
             </div>
-            <div class="rip-row">
-              <span class="rip-label">عدد التذاكر التي ستصدر:</span>
-              <strong id="summary-tickets" class="rip-value">1 تذكرة</strong>
-            </div>
-            <div class="rip-row">
-              <span class="rip-label">المبلغ المطلوب تحويله:</span>
-              <span id="summary-amount" class="rip-amount">200 دج (دينار جزائري)</span>
-            </div>
           </div>
-        </div>
 
-        <p class="payment-note">
-          💡 <strong>ملاحظة:</strong> يمكنك الحصول على وصل الدفع من <strong>تطبيق بريدي موب</strong>، أو من <strong>مقهى إلكتروني</strong>، أو <strong>مكتبة تقدم خدمات إلكترونية</strong>، أو مباشرةً من <strong>مكتب البريد</strong>.
-        </p>
+          <p class="payment-note">
+            💡 <strong>ملاحظة:</strong> يمكنك الحصول على وصل الدفع من <strong>تطبيق بريدي موب</strong>، أو من <strong>مقهى إلكتروني</strong>، أو <strong>مكتبة تقدم خدمات إلكترونية</strong>، أو مباشرةً من <strong>مكتب البريد</strong>.
+          </p>
+        </div>
       </div>
 
       <!-- Step 3: Customer Info & Receipt -->
@@ -150,13 +168,13 @@
             <span class="field-error" id="err-email"></span>
           </div>
 
-          <div class="form-group form-group-full">
+          <div class="form-group form-group-full" id="receipt-ref-group">
             <label for="receiptRef">رقم العملية / مرجع الوصل (اختياري — يُستخرج إن وُجد)</label>
             <input type="text" id="receiptRef" name="receiptRef" dir="ltr" placeholder="مثال: 123456789" />
             <span class="field-error" id="err-receiptRef"></span>
           </div>
 
-          <div class="form-group form-group-full">
+          <div class="form-group form-group-full" id="receipt-file-group">
             <label for="receiptFile">ملف أو صورة وصل الدفع (<span id="label-amount">200 دج</span>) <span class="req">*</span></label>
             <div id="upload-zone" class="upload-zone">
               <input type="file" id="receiptFile" name="receiptFile" required />

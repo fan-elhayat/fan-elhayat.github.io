@@ -32,11 +32,15 @@ const SHOWS = [
 
 const TICKET_PRICE = 200;
 const STORAGE_KEY = 'fan_elhayat_bookings_v1';
+const PENDING_CHARGILY_KEY = 'fan_elhayat_pending_chargily';
 const ADMIN_PIN = '2026';
+// ضع رابط Cloudflare Worker هنا بعد نشره لتفعيل الدفع الآلي بالبطاقة الذهبية / CIB
+const CHARGILY_WORKER_URL = '';
 
 const state = {
   selectedShowId: null,
   paidCount: 1,
+  paymentMethod: 'manual',
   receiptFile: null,
   isProcessing: false,
 };
@@ -49,6 +53,12 @@ const step2Amount = document.getElementById('step2-amount');
 const summaryTickets = document.getElementById('summary-tickets');
 const summaryAmount = document.getElementById('summary-amount');
 const labelAmount = document.getElementById('label-amount');
+const payMethodGrid = document.getElementById('pay-method-grid');
+const chargilyBox = document.getElementById('chargily-box');
+const chargilyReturnError = document.getElementById('chargily-return-error');
+const manualRipBox = document.getElementById('manual-rip-box');
+const receiptRefGroup = document.getElementById('receipt-ref-group');
+const receiptFileGroup = document.getElementById('receipt-file-group');
 
 const copyRipBtn = document.getElementById('copy-rip-btn');
 const ripCodeEl = document.getElementById('rip-code');
@@ -362,7 +372,7 @@ function validateBasicFields() {
     setError('err-email', '');
   }
 
-  if (!state.receiptFile) {
+  if (state.paymentMethod === 'manual' && !state.receiptFile) {
     setError('err-receiptFile', 'يرجى إرفاق صورة واضحة لوصل الدفع.');
     valid = false;
   } else {
@@ -960,6 +970,124 @@ function renderTickets(order) {
   ticketSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+function setPaymentMethod(method) {
+  state.paymentMethod = method === 'chargily' ? 'chargily' : 'manual';
+  const isChargily = state.paymentMethod === 'chargily';
+
+  if (payMethodGrid) {
+    payMethodGrid.querySelectorAll('.pay-method-card').forEach((card) => {
+      card.classList.toggle('selected', card.dataset.method === state.paymentMethod);
+    });
+  }
+  if (chargilyBox) chargilyBox.hidden = !isChargily;
+  if (manualRipBox) manualRipBox.hidden = isChargily;
+  if (receiptRefGroup) receiptRefGroup.hidden = isChargily;
+  if (receiptFileGroup) receiptFileGroup.hidden = isChargily;
+
+  if (isChargily) {
+    submitBtn.innerHTML = '<span>ادفع بالبطاقة الذهبية / CIB الآن</span><span aria-hidden="true">💳</span>';
+  } else {
+    submitBtn.innerHTML = '<span>يتم التحقق وإصدار التذاكر مع QR</span><span aria-hidden="true">🎟️</span>';
+  }
+}
+
+if (payMethodGrid) {
+  payMethodGrid.addEventListener('click', (e) => {
+    const card = e.target.closest('.pay-method-card');
+    if (!card) return;
+    setPaymentMethod(card.dataset.method);
+  });
+}
+
+/**
+ * التحقق من عودة الزبون من بوابة Chargily Pay وإصدار التذاكر فوراً
+ */
+async function handleChargilyReturn() {
+  const params = new URLSearchParams(window.location.search);
+  const paymentParam = params.get('payment');
+  const checkoutIdFromUrl = params.get('checkout_id');
+
+  if (paymentParam === 'failed') {
+    setPaymentMethod('chargily');
+    if (chargilyReturnError) {
+      chargilyReturnError.textContent = 'لم تكتمل عملية الدفع بالبطاقة الذهبية. يمكنك المحاولة مجدداً.';
+      chargilyReturnError.hidden = false;
+    }
+    window.history.replaceState({}, document.title, window.location.pathname);
+    return;
+  }
+
+  if (paymentParam !== 'success' && !checkoutIdFromUrl) return;
+
+  let pending = null;
+  try {
+    const raw = localStorage.getItem(PENDING_CHARGILY_KEY);
+    pending = raw ? JSON.parse(raw) : null;
+  } catch {
+    pending = null;
+  }
+
+  const checkoutId = checkoutIdFromUrl || pending?.checkoutId;
+  if (!checkoutId || !pending || !CHARGILY_WORKER_URL) return;
+
+  try {
+    const res = await fetch(`${CHARGILY_WORKER_URL}/verify-checkout?id=${encodeURIComponent(checkoutId)}`);
+    const data = await res.json();
+    if (!res.ok || !data.paid) {
+      setPaymentMethod('chargily');
+      if (chargilyReturnError) {
+        chargilyReturnError.textContent = 'تعذر تأكيد الدفع من Chargily. إذا تم الخصم يرجى التواصل مع إدارة العرض.';
+        chargilyReturnError.hidden = false;
+      }
+      return;
+    }
+
+    const baseCode = generateBaseCode();
+    const ticketIds = Array.from({ length: pending.totalTickets }, (_, i) =>
+      pending.totalTickets === 1 ? baseCode : `${baseCode}-${i + 1}`,
+    );
+
+    const issuedAt = new Date().toLocaleString('en-GB', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    const order = {
+      id: baseCode,
+      showId: pending.show.id,
+      show: pending.show,
+      firstName: pending.firstName,
+      lastName: pending.lastName,
+      phone: pending.phone,
+      email: pending.email,
+      paidCount: pending.paidCount,
+      freeCount: pending.freeCount,
+      totalTickets: pending.totalTickets,
+      totalAmount: pending.totalAmount,
+      receiptRef: checkoutId,
+      receiptName: 'Chargily Pay (Edahabia/CIB)',
+      receiptHash: `chargily-${checkoutId}`,
+      verifyMode: '💳 مدفوع بالذهبية / CIB (Chargily)',
+      ticketIds,
+      issuedAt,
+    };
+
+    saveBooking(order);
+    localStorage.removeItem(PENDING_CHARGILY_KEY);
+    window.history.replaceState({}, document.title, window.location.pathname);
+    renderTickets(order);
+  } catch {
+    setPaymentMethod('chargily');
+    if (chargilyReturnError) {
+      chargilyReturnError.textContent = 'حدث خطأ أثناء الاتصال بخادم التحقق من الدفع.';
+      chargilyReturnError.hidden = false;
+    }
+  }
+}
+
 /**
  * إرسال النموذج والتحقق الصارم من التكرار والوضوح
  */
@@ -971,16 +1099,84 @@ form.addEventListener('submit', async (e) => {
   state.isProcessing = true;
   submitBtn.disabled = true;
   const origBtnHtml = submitBtn.innerHTML;
-  submitBtn.innerHTML = '<span>يتم التحقق من الوصل...</span>';
+  submitBtn.innerHTML =
+    state.paymentMethod === 'chargily'
+      ? '<span>جاري تحويلك لبوابة الذهبية / CIB...</span>'
+      : '<span>يتم التحقق من الوصل...</span>';
 
   try {
     const show = SHOWS.find((s) => s.id === state.selectedShowId);
     const { paidCount, freeCount, totalTickets, totalAmount } = getOrderSummary();
     const phone = normalizePhone(phoneInput.value);
     const email = emailInput.value.trim().toLowerCase();
-    const manualRef = receiptRefInput.value.trim();
-
     const existing = loadBookings();
+
+    // السماح برقم الهاتف الواحد بالتسجيل حتى 3 مرات فقط
+    const phoneCount = existing.filter((b) => b.phone === phone).length;
+    if (phoneCount >= 3) {
+      setError('err-phone', 'تم بلوغ الحد الأقصى للتسجيل بهذا الرقم (3 مرات كحد أقصى).');
+      return;
+    }
+
+    // مسار الدفع الإلكتروني عبر Chargily Pay (البطاقة الذهبية / CIB)
+    if (state.paymentMethod === 'chargily') {
+      if (!CHARGILY_WORKER_URL) {
+        if (chargilyReturnError) {
+          chargilyReturnError.textContent =
+            'الدفع المباشر بالبطاقة الذهبية جاهز للربط: يرجى نشر Cloudflare Worker وإضافة رابطه في CHARGILY_WORKER_URL داخل app.js.';
+          chargilyReturnError.hidden = false;
+          chargilyReturnError.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return;
+      }
+
+      const res = await fetch(`${CHARGILY_WORKER_URL}/create-checkout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: totalAmount,
+          showId: show.id,
+          showTitle: show.title,
+          paidCount,
+          freeCount,
+          totalTickets,
+          firstName: firstNameInput.value.trim(),
+          lastName: lastNameInput.value.trim(),
+          phone,
+          email,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.checkout_url) {
+        if (chargilyReturnError) {
+          chargilyReturnError.textContent = data.error || 'تعذر إنشاء جلسة الدفع في Chargily Pay.';
+          chargilyReturnError.hidden = false;
+        }
+        return;
+      }
+
+      localStorage.setItem(
+        PENDING_CHARGILY_KEY,
+        JSON.stringify({
+          checkoutId: data.checkout_id,
+          show,
+          firstName: firstNameInput.value.trim(),
+          lastName: lastNameInput.value.trim(),
+          phone,
+          email,
+          paidCount,
+          freeCount,
+          totalTickets,
+          totalAmount,
+        }),
+      );
+
+      window.location.href = data.checkout_url;
+      return;
+    }
+
+    const manualRef = receiptRefInput.value.trim();
     const fileHash = await computeFileHash(state.receiptFile);
 
     // 1. منع إعادة استخدام نفس صورة الوصل
@@ -989,14 +1185,7 @@ form.addEventListener('submit', async (e) => {
       return;
     }
 
-    // 2. السماح برقم الهاتف الواحد بالتسجيل حتى 3 مرات فقط (مع السماح باختلاف العروض أو الطلبات)
-    const phoneCount = existing.filter((b) => b.phone === phone).length;
-    if (phoneCount >= 3) {
-      setError('err-phone', 'تم بلوغ الحد الأقصى للتسجيل بهذا الرقم (3 مرات كحد أقصى).');
-      return;
-    }
-
-    // 3. منع تكرار نفس رقم المرجع
+    // 2. منع تكرار نفس رقم المرجع
     if (manualRef && existing.some((b) => b.receiptRef && b.receiptRef.toLowerCase() === manualRef.toLowerCase())) {
       setError('err-receiptRef', 'رقم العملية / المرجع هذا مستخدم مسبقاً.');
       return;
@@ -1323,3 +1512,5 @@ adminClearBtn.addEventListener('click', () => {
 // تشغيل أولي
 renderShows();
 updateSummaryUI();
+setPaymentMethod('manual');
+handleChargilyReturn();
