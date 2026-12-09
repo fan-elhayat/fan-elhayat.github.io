@@ -239,7 +239,9 @@ function validateForm() {
 
   const firstName = firstNameInput.value.trim();
   const lastName = lastNameInput.value.trim();
-  const phone = phoneInput.value.replace(/\s+/g, '');
+  const phone = phoneInput.value
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/[\s\-().]/g, '');
   const email = emailInput.value.trim();
 
   if (firstName.length < 2) {
@@ -275,6 +277,13 @@ function validateForm() {
     valid = false;
   } else {
     setError('err-receiptFile', '');
+  }
+
+  if (!valid) {
+    const firstErr = document.querySelector('.field-error:not(:empty):not([hidden])');
+    if (firstErr) {
+      firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   }
 
   return valid;
@@ -328,24 +337,53 @@ function renderTicket(ticket) {
     `ISSUED: ${ticket.issuedAt}`,
   ].join('\n');
 
-  qrcodeContainer.innerHTML = '';
-
-  if (typeof window.QRCode === 'function') {
-    new window.QRCode(qrcodeContainer, {
-      text: toUtf8BytesString(qrPayload),
-      width: 168,
-      height: 168,
-      colorDark: '#16111b',
-      colorLight: '#ffffff',
-      correctLevel: window.QRCode.CorrectLevel.M,
-    });
-  } else {
-    qrcodeContainer.textContent = ticket.id;
-  }
-
+  // إظهار التذكرة أولاً حتى لا يتأثر العرض بأي خطأ في مكتبة QR
   bookingSection.hidden = true;
   ticketSection.hidden = false;
   ticketSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  qrcodeContainer.innerHTML = '';
+
+  const shortPayload = `${ticket.id} | PAID 200 DZD | ${ticket.firstName} ${ticket.lastName} | ${ticket.phone} | ${ticket.show.badge}`;
+
+  if (typeof window.QRCode === 'function') {
+    try {
+      new window.QRCode(qrcodeContainer, {
+        text: toUtf8BytesString(qrPayload),
+        width: 168,
+        height: 168,
+        colorDark: '#16111b',
+        colorLight: '#ffffff',
+        correctLevel: window.QRCode.CorrectLevel.L,
+      });
+    } catch {
+      try {
+        qrcodeContainer.innerHTML = '';
+        new window.QRCode(qrcodeContainer, {
+          text: toUtf8BytesString(shortPayload),
+          width: 168,
+          height: 168,
+          colorDark: '#16111b',
+          colorLight: '#ffffff',
+          correctLevel: window.QRCode.CorrectLevel.L,
+        });
+      } catch {
+        const img = document.createElement('img');
+        img.alt = ticket.id;
+        img.width = 168;
+        img.height = 168;
+        img.src = `https://api.qrserver.com/v1/create-qr-code/?size=168x168&data=${encodeURIComponent(shortPayload)}`;
+        qrcodeContainer.appendChild(img);
+      }
+    }
+  } else {
+    const img = document.createElement('img');
+    img.alt = ticket.id;
+    img.width = 168;
+    img.height = 168;
+    img.src = `https://api.qrserver.com/v1/create-qr-code/?size=168x168&data=${encodeURIComponent(shortPayload)}`;
+    qrcodeContainer.appendChild(img);
+  }
 }
 
 form.addEventListener('submit', (e) => {
