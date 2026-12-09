@@ -526,7 +526,6 @@ function hasReceiptTextSignals(text, expectedAmount) {
 
   const matchedLatin = latinKeywords.filter((kw) => compact.includes(kw)).length;
   const matchedArabic = arabicKeywords.filter((kw) => compact.includes(kw)).length;
-  const hasDateLike = /\b202[4-9]\b|\d{2}[./-]\d{2}[./-]\d{2,4}/.test(text);
 
   const refMatch = text.match(/(?:ref|réf|reference|référence|id|n°|numéro|معرّف المعاملة)[:\s#-]*([A-Z0-9-]{6,20})/i);
   const extractedRef = refMatch ? refMatch[1].trim() : '';
@@ -534,7 +533,7 @@ function hasReceiptTextSignals(text, expectedAmount) {
   return {
     hasAmount,
     hasRip,
-    hasReceiptSignals: hasRip || matchedLatin >= 1 || matchedArabic >= 2 || (hasAmount && hasDateLike),
+    hasReceiptSignals: hasRip || matchedLatin >= 1 || matchedArabic >= 2,
     extractedRef,
   };
 }
@@ -592,17 +591,17 @@ async function verifyReceiptAutomatically(file, expectedAmount) {
     return { ok: false, reason: 'أبعاد الصورة صغيرة جداً أو تالفة. يرجى رفع صورة واضحة للوصل.' };
   }
 
-  // صور داكنة جداً بدون خلفية ورقية ولا شريط أصفر غالباً ليست وصولات
-  const looksLikeDocument = visuals.lightRatio >= 0.25 || visuals.yellowRatio >= 0.015;
+  // صور داكنة أو ملونة بالكامل بدون خلفية ورقية بيضاء غالباً ليست وصولات
+  const looksLikeDocument = visuals.lightRatio >= 0.45;
   if (!looksLikeDocument) {
     return {
       ok: false,
-      reason: 'الصورة المرفقة لا تطابق شكل وصل الدفع (خلفية داكنة/غير ورقية). يرجى رفع صورة واضحة للوصل.',
+      reason: 'الصورة المرفقة لا تطابق شكل وصل الدفع (خلفية غير ورقية). يرجى رفع صورة واضحة للوصل.',
     };
   }
 
   if (typeof window.Tesseract === 'undefined') {
-    if (visuals.lightRatio >= 0.45 && visuals.yellowRatio >= 0.015) {
+    if (visuals.lightRatio >= 0.55 && visuals.yellowRatio >= 0.02 && visuals.yellowRatio <= 0.25) {
       return { ok: true, extractedRef: '', verifyMode: '📷 وصل يدوي SFP 01' };
     }
     return { ok: false, reason: 'تعذر تشغيل محرك التحقق. يرجى المحاولة مجدداً.' };
@@ -625,7 +624,7 @@ async function verifyReceiptAutomatically(file, expectedAmount) {
 
     const text = (result?.data?.text || '').trim();
     const signals = hasReceiptTextSignals(text, expectedAmount);
-    const isYellowSfp01Slip = visuals.yellowRatio >= 0.01 && visuals.lightRatio >= 0.25;
+    const isYellowSfp01Slip = visuals.yellowRatio >= 0.02 && visuals.yellowRatio <= 0.25 && visuals.lightRatio >= 0.55;
 
     if (!signals.hasReceiptSignals && !isYellowSfp01Slip) {
       return {
