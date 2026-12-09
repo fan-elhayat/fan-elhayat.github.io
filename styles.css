@@ -408,6 +408,17 @@ body {
   font-size: 1.05rem;
 }
 
+.payment-note {
+  margin: 1rem 0 0;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  background: rgba(245, 184, 85, 0.1);
+  border: 1px solid rgba(245, 184, 85, 0.3);
+  color: #f4ead9;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
 /* Form */
 .form-grid {
   display: grid;
