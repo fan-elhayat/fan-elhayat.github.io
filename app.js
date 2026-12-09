@@ -96,6 +96,8 @@ const adminCsvBtn = document.getElementById('admin-csv-btn');
 const adminClearBtn = document.getElementById('admin-clear-btn');
 const adminSearch = document.getElementById('admin-search');
 const adminTbody = document.getElementById('admin-tbody');
+const adminChartCanvas = document.getElementById('admin-chart');
+const contactBanner = document.getElementById('contact-banner');
 
 /**
  * حساب عدد التذاكر والمبلغ (عرض ادفع 4 واحصل على الخامسة مجاناً)
@@ -1090,6 +1092,7 @@ let footerTimer = null;
 function openAdminAuth() {
   bookingSection.hidden = true;
   ticketSection.hidden = true;
+  if (contactBanner) contactBanner.hidden = true;
   adminSection.hidden = false;
   adminAuthCard.hidden = false;
   adminDashboard.hidden = true;
@@ -1101,7 +1104,80 @@ function openAdminAuth() {
 function closeAdminPanel() {
   adminSection.hidden = true;
   bookingSection.hidden = false;
+  if (contactBanner) contactBanner.hidden = false;
   document.body.classList.remove('printing-admin');
+}
+
+function renderAdminChart(bookings) {
+  if (!adminChartCanvas) return;
+  const ctx = adminChartCanvas.getContext('2d');
+  const W = adminChartCanvas.width;
+  const H = adminChartCanvas.height;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#140e0a';
+  ctx.fillRect(0, 0, W, H);
+
+  let show2Tickets = 0;
+  let show3Tickets = 0;
+  let freeTickets = 0;
+  let buyersCount = bookings.length;
+
+  bookings.forEach((b) => {
+    const t = b.totalTickets || 1;
+    if (b.showId === 'show-2') show2Tickets += t;
+    if (b.showId === 'show-3') show3Tickets += t;
+    freeTickets += b.freeCount || 0;
+  });
+
+  const bars = [
+    { label: 'المشترون (الطلبات)', value: buyersCount, color: '#f5b855' },
+    { label: 'تذاكر العرض الثاني', value: show2Tickets, color: '#ffd98e' },
+    { label: 'تذاكر العرض الثالث', value: show3Tickets, color: '#e08e36' },
+    { label: 'التذاكر المجانية (4+1)', value: freeTickets, color: '#4ade80' },
+  ];
+
+  const maxVal = Math.max(1, ...bars.map((b) => b.value));
+  const chartTop = 36;
+  const chartBottom = H - 46;
+  const chartHeight = chartBottom - chartTop;
+
+  // خطوط الشبكة الخلفية
+  ctx.strokeStyle = 'rgba(255, 217, 142, 0.12)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i += 1) {
+    const y = chartTop + (chartHeight * i) / 4;
+    ctx.beginPath();
+    ctx.moveTo(30, y);
+    ctx.lineTo(W - 30, y);
+    ctx.stroke();
+  }
+
+  const slotWidth = (W - 80) / bars.length;
+  const barWidth = Math.min(82, slotWidth * 0.55);
+
+  bars.forEach((bar, i) => {
+    const centerX = 40 + slotWidth * i + slotWidth / 2;
+    const barHeight = Math.max(4, (bar.value / maxVal) * (chartHeight - 10));
+    const x = centerX - barWidth / 2;
+    const y = chartBottom - barHeight;
+
+    ctx.fillStyle = bar.color;
+    ctx.beginPath();
+    ctx.roundRect(x, y, barWidth, barHeight, [8, 8, 0, 0]);
+    ctx.fill();
+
+    // القيمة فوق العمود
+    ctx.fillStyle = '#fbf6ed';
+    ctx.font = 'bold 18px Cairo, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(bar.value), centerX, y - 10);
+
+    // التسمية أسفل العمود
+    ctx.fillStyle = '#cabba6';
+    ctx.font = 'bold 14px Cairo, sans-serif';
+    ctx.fillText(bar.label, centerX, H - 16);
+  });
 }
 
 function renderAdminDashboard() {
@@ -1125,6 +1201,7 @@ function renderAdminDashboard() {
   document.getElementById('stat-revenue').textContent = `${totalRevenue} دج`;
   document.getElementById('stat-shows').textContent = `${show2Count} / ${show3Count}`;
   document.getElementById('admin-print-date').textContent = `تاريخ الطباعة: ${new Date().toLocaleString('ar-DZ')}`;
+  renderAdminChart(bookings);
 
   const filtered = bookings.filter((b) => {
     if (!q) return true;

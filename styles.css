@@ -1062,6 +1062,26 @@ input:focus {
   margin-bottom: 1rem;
 }
 
+.admin-chart-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1rem 1.15rem;
+  margin-bottom: 1.25rem;
+}
+
+.admin-chart-box h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  color: var(--gold-bright);
+}
+
+#admin-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
 .table-wrap {
   overflow-x: auto;
   border: 1px solid var(--border);

@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=17" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
-  <script src="app.js?v=16" defer></script>
+  <script src="app.js?v=17" defer></script>
 </head>
 <body>
   <header class="hero no-print">
@@ -271,6 +271,11 @@
           </div>
         </div>
 
+        <div class="admin-chart-box">
+          <h3>📈 رسم بياني لعدد المشترين والتذاكر الصادرة</h3>
+          <canvas id="admin-chart" width="760" height="250" aria-label="رسم بياني لإحصائيات التذاكر"></canvas>
+        </div>
+
         <div class="admin-filter no-print">
           <input type="text" id="admin-search" placeholder="ابحث بالاسم، الهاتف، أو رقم التذكرة..." />
         </div>
@@ -298,7 +303,7 @@
     </section>
   </main>
 
-  <section class="container contact-banner no-print" aria-label="التواصل مع إدارة العرض">
+  <section id="contact-banner" class="container contact-banner no-print" aria-label="التواصل مع إدارة العرض">
     <div class="card contact-card">
       <div>
         <h3>📞 التواصل مع إدارة العرض</h3>
