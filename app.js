@@ -40,7 +40,7 @@ const CHARGILY_WORKER_URL = 'https://fan-elhayat-pay.kd9041470.workers.dev';
 const state = {
   selectedShowId: null,
   paidCount: 1,
-  paymentMethod: 'manual',
+  paymentMethod: 'chargily',
   receiptFile: null,
   isProcessing: false,
 };
@@ -216,23 +216,25 @@ qtyGrid.addEventListener('click', (e) => {
 /**
  * نسخ رقم RIP
  */
-copyRipBtn.addEventListener('click', async () => {
-  const ripText = ripCodeEl.textContent.trim();
-  try {
-    await navigator.clipboard.writeText(ripText);
-  } catch {
-    const temp = document.createElement('textarea');
-    temp.value = ripText;
-    document.body.appendChild(temp);
-    temp.select();
-    document.execCommand('copy');
-    document.body.removeChild(temp);
-  }
-  copyRipBtn.textContent = 'تم النسخ ✔';
-  setTimeout(() => {
-    copyRipBtn.textContent = 'نسخ';
-  }, 1800);
-});
+if (copyRipBtn && ripCodeEl) {
+  copyRipBtn.addEventListener('click', async () => {
+    const ripText = ripCodeEl.textContent.trim();
+    try {
+      await navigator.clipboard.writeText(ripText);
+    } catch {
+      const temp = document.createElement('textarea');
+      temp.value = ripText;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      document.body.removeChild(temp);
+    }
+    copyRipBtn.textContent = 'تم النسخ ✔';
+    setTimeout(() => {
+      copyRipBtn.textContent = 'نسخ';
+    }, 1800);
+  });
+}
 
 /**
  * التعامل مع رفع صورة وصل الدفع
@@ -280,38 +282,46 @@ function handleReceiptFile(file) {
 
 function clearReceiptFile() {
   state.receiptFile = null;
-  receiptFileInput.value = '';
-  uploadPlaceholder.hidden = false;
-  uploadPreview.hidden = true;
-  receiptThumb.hidden = true;
-  receiptThumb.removeAttribute('src');
+  if (receiptFileInput) receiptFileInput.value = '';
+  if (uploadPlaceholder) uploadPlaceholder.hidden = false;
+  if (uploadPreview) uploadPreview.hidden = true;
+  if (receiptThumb) {
+    receiptThumb.hidden = true;
+    receiptThumb.removeAttribute('src');
+  }
 }
 
-receiptFileInput.addEventListener('change', (e) => {
-  handleReceiptFile(e.target.files[0]);
-});
+if (receiptFileInput) {
+  receiptFileInput.addEventListener('change', (e) => {
+    handleReceiptFile(e.target.files[0]);
+  });
+}
 
-removeReceiptBtn.addEventListener('click', (e) => {
-  e.stopPropagation();
-  clearReceiptFile();
-});
+if (removeReceiptBtn) {
+  removeReceiptBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    clearReceiptFile();
+  });
+}
 
-uploadZone.addEventListener('dragover', (e) => {
-  e.preventDefault();
-  uploadZone.classList.add('dragover');
-});
+if (uploadZone) {
+  uploadZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadZone.classList.add('dragover');
+  });
 
-uploadZone.addEventListener('dragleave', () => {
-  uploadZone.classList.remove('dragover');
-});
+  uploadZone.addEventListener('dragleave', () => {
+    uploadZone.classList.remove('dragover');
+  });
 
-uploadZone.addEventListener('drop', (e) => {
-  e.preventDefault();
-  uploadZone.classList.remove('dragover');
-  if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-    handleReceiptFile(e.dataTransfer.files[0]);
-  }
-});
+  uploadZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadZone.classList.remove('dragover');
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handleReceiptFile(e.dataTransfer.files[0]);
+    }
+  });
+}
 
 /**
  * التحقق من المدخلات الأساسية
@@ -971,7 +981,7 @@ function renderTickets(order) {
 }
 
 function setPaymentMethod(method) {
-  state.paymentMethod = method === 'chargily' ? 'chargily' : 'manual';
+  state.paymentMethod = method === 'manual' && manualRipBox ? 'manual' : 'chargily';
   const isChargily = state.paymentMethod === 'chargily';
 
   if (payMethodGrid) {
@@ -985,7 +995,7 @@ function setPaymentMethod(method) {
   if (receiptFileGroup) receiptFileGroup.hidden = isChargily;
 
   if (isChargily) {
-    submitBtn.innerHTML = '<span>ادفع بالبطاقة الذهبية / CIB الآن</span><span aria-hidden="true">💳</span>';
+    submitBtn.innerHTML = '<span>ادفع بالبطاقة الذهبية الآن</span><span aria-hidden="true">💳</span>';
   } else {
     submitBtn.innerHTML = '<span>يتم التحقق وإصدار التذاكر مع QR</span><span aria-hidden="true">🎟️</span>';
   }
@@ -1512,5 +1522,5 @@ adminClearBtn.addEventListener('click', () => {
 // تشغيل أولي
 renderShows();
 updateSummaryUI();
-setPaymentMethod('manual');
+setPaymentMethod('chargily');
 handleChargilyReturn();
