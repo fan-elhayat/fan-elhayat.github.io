@@ -777,9 +777,10 @@ form.addEventListener('submit', async (e) => {
       return;
     }
 
-    // 2. منع تكرار تسجيل نفس الشخص (الهاتف أو البريد) لنفس العرض
-    if (existing.some((b) => b.showId === show.id && (b.phone === phone || b.email === email))) {
-      setError('err-phone', 'تم تسجيل هذا الرقم أو البريد الإلكتروني مسبقاً لهذا العرض. لا يمكن تكرار نفس المعلومات مرتين.');
+    // 2. السماح برقم الهاتف الواحد بالتسجيل حتى 3 مرات فقط (مع السماح باختلاف العروض أو الطلبات)
+    const phoneCount = existing.filter((b) => b.phone === phone).length;
+    if (phoneCount >= 3) {
+      setError('err-phone', 'تم بلوغ الحد الأقصى للتسجيل بهذا الرقم (3 مرات كحد أقصى).');
       return;
     }
 
