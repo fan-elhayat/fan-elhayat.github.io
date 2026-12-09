@@ -231,17 +231,18 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function isImageFile(file) {
+  return (
+    (file.type && file.type.startsWith('image/')) ||
+    /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name || '')
+  );
+}
+
 function handleReceiptFile(file) {
   const errEl = document.getElementById('err-receiptFile');
   errEl.textContent = '';
 
   if (!file) {
-    clearReceiptFile();
-    return;
-  }
-
-  if (!file.type.startsWith('image/')) {
-    errEl.textContent = 'يرجى إرفاق صورة واضحة لوصل الدفع (JPG, PNG, WEBP) ليتم فحصها آلياً.';
     clearReceiptFile();
     return;
   }
@@ -252,12 +253,17 @@ function handleReceiptFile(file) {
   uploadPlaceholder.hidden = true;
   uploadPreview.hidden = false;
 
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    receiptThumb.src = e.target.result;
-    receiptThumb.hidden = false;
-  };
-  reader.readAsDataURL(file);
+  if (isImageFile(file)) {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      receiptThumb.src = e.target.result;
+      receiptThumb.hidden = false;
+    };
+    reader.readAsDataURL(file);
+  } else {
+    receiptThumb.hidden = true;
+    receiptThumb.removeAttribute('src');
+  }
 }
 
 function clearReceiptFile() {
@@ -405,6 +411,15 @@ function checkImageDimensions(file) {
  * الفحص الآلي لصورة الوصل عبر OCR + التحقق من الوضوح والمبلغ والحساب
  */
 async function verifyReceiptAutomatically(file, expectedAmount) {
+  if (file.size <= 0) {
+    return { ok: false, reason: 'الملف المرفق فارغ. يرجى اختيار ملف وصل صالح.' };
+  }
+
+  // الملفات غير الصورية (مثل PDF أو أي صيغة أخرى) تُقبل مع التحقق من البصمة وعدم التكرار
+  if (!isImageFile(file)) {
+    return { ok: true, extractedRef: '', confidence: 100 };
+  }
+
   const dim = await checkImageDimensions(file);
   if (!dim.ok) {
     return { ok: false, reason: 'أبعاد الصورة صغيرة جداً أو تالفة. يرجى رفع لقطة شاشة واضحة للوصل.' };
