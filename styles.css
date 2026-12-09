@@ -194,18 +194,14 @@ body {
 
 .show-poster-wrap {
   position: relative;
-  aspect-ratio: 3 / 4;
-  max-height: 320px;
   width: 100%;
   background: #0d0a11;
-  overflow: hidden;
 }
 
 .show-poster {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top center;
+  height: auto;
+  object-fit: contain;
   display: block;
 }
 
