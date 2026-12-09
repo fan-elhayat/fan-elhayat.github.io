@@ -30,15 +30,26 @@ const SHOWS = [
   },
 ];
 
+const TICKET_PRICE = 200;
+const STORAGE_KEY = 'fan_elhayat_bookings_v1';
+const ADMIN_PIN = '2026';
+
 const state = {
   selectedShowId: null,
+  paidCount: 1,
   receiptFile: null,
-  lastTicket: null,
+  isProcessing: false,
 };
 
 // DOM Elements
 const showsGrid = document.getElementById('shows-grid');
 const showError = document.getElementById('show-error');
+const qtyGrid = document.getElementById('qty-grid');
+const step2Amount = document.getElementById('step2-amount');
+const summaryTickets = document.getElementById('summary-tickets');
+const summaryAmount = document.getElementById('summary-amount');
+const labelAmount = document.getElementById('label-amount');
+
 const copyRipBtn = document.getElementById('copy-rip-btn');
 const ripCodeEl = document.getElementById('rip-code');
 
@@ -49,6 +60,7 @@ const phoneInput = document.getElementById('phone');
 const emailInput = document.getElementById('email');
 const receiptRefInput = document.getElementById('receiptRef');
 const receiptFileInput = document.getElementById('receiptFile');
+const submitBtn = document.getElementById('submit-btn');
 
 const uploadZone = document.getElementById('upload-zone');
 const uploadPlaceholder = document.getElementById('upload-placeholder');
@@ -58,13 +70,75 @@ const receiptFilename = document.getElementById('receipt-filename');
 const receiptFilesize = document.getElementById('receipt-filesize');
 const removeReceiptBtn = document.getElementById('remove-receipt-btn');
 
+const ocrStatus = document.getElementById('ocr-status');
+const ocrBar = document.getElementById('ocr-bar');
+const ocrStatusText = document.getElementById('ocr-status-text');
+
 const bookingSection = document.getElementById('booking-section');
 const ticketSection = document.getElementById('ticket-section');
-const qrcodeContainer = document.getElementById('qrcode');
-
-const downloadPngBtn = document.getElementById('download-png-btn');
+const ticketsList = document.getElementById('tickets-list');
+const successTitle = document.getElementById('success-title');
 const printTicketBtn = document.getElementById('print-ticket-btn');
 const newBookingBtn = document.getElementById('new-booking-btn');
+
+// Admin DOM
+const footerSecretTrigger = document.getElementById('footer-secret-trigger');
+const adminSection = document.getElementById('admin-section');
+const adminAuthCard = document.getElementById('admin-auth-card');
+const adminDashboard = document.getElementById('admin-dashboard');
+const adminLoginForm = document.getElementById('admin-login-form');
+const adminPinInput = document.getElementById('admin-pin');
+const adminPinErr = document.getElementById('admin-pin-err');
+const closeAdminBtn = document.getElementById('close-admin-btn');
+const adminExitBtn = document.getElementById('admin-exit-btn');
+const adminPrintBtn = document.getElementById('admin-print-btn');
+const adminCsvBtn = document.getElementById('admin-csv-btn');
+const adminClearBtn = document.getElementById('admin-clear-btn');
+const adminSearch = document.getElementById('admin-search');
+const adminTbody = document.getElementById('admin-tbody');
+
+/**
+ * حساب عدد التذاكر والمبلغ (عرض ادفع 4 واحصل على الخامسة مجاناً)
+ */
+function getOrderSummary(paidCount = state.paidCount) {
+  const freeCount = Math.floor(paidCount / 4);
+  const totalTickets = paidCount + freeCount;
+  const totalAmount = paidCount * TICKET_PRICE;
+  return { paidCount, freeCount, totalTickets, totalAmount };
+}
+
+function updateSummaryUI() {
+  const { freeCount, totalTickets, totalAmount } = getOrderSummary();
+  step2Amount.textContent = `${totalAmount} دج`;
+  labelAmount.textContent = `${totalAmount} دج`;
+  summaryAmount.textContent = `${totalAmount} دج (دينار جزائري)`;
+  summaryTickets.textContent =
+    freeCount > 0
+      ? `${totalTickets} تذاكر (${state.paidCount} مدفوعة + ${freeCount} مجانية 🎁)`
+      : totalTickets === 2
+        ? '2 تذكرتان'
+        : totalTickets === 1
+          ? '1 تذكرة'
+          : `${totalTickets} تذاكر`;
+}
+
+/**
+ * قراءة وحفظ السجلات في localStorage
+ */
+function loadBookings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveBooking(record) {
+  const list = loadBookings();
+  list.push(record);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+}
 
 /**
  * تهيئة بطاقات العروض المسرحية
@@ -117,6 +191,16 @@ function selectShow(showId) {
   });
 }
 
+qtyGrid.addEventListener('click', (e) => {
+  const btn = e.target.closest('.qty-card');
+  if (!btn) return;
+  state.paidCount = Number(btn.dataset.paid) || 1;
+  qtyGrid.querySelectorAll('.qty-card').forEach((el) => {
+    el.classList.toggle('selected', el === btn);
+  });
+  updateSummaryUI();
+});
+
 /**
  * نسخ رقم RIP
  */
@@ -139,7 +223,7 @@ copyRipBtn.addEventListener('click', async () => {
 });
 
 /**
- * التعامل مع رفع وصل الدفع
+ * التعامل مع رفع صورة وصل الدفع
  */
 function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -156,11 +240,8 @@ function handleReceiptFile(file) {
     return;
   }
 
-  const isImage = file.type.startsWith('image/');
-  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-
-  if (!isImage && !isPdf) {
-    errEl.textContent = 'يرجى إرفاق صورة (JPG/PNG) أو ملف PDF فقط.';
+  if (!file.type.startsWith('image/')) {
+    errEl.textContent = 'يرجى إرفاق صورة واضحة لوصل الدفع (JPG, PNG, WEBP) ليتم فحصها آلياً.';
     clearReceiptFile();
     return;
   }
@@ -171,17 +252,12 @@ function handleReceiptFile(file) {
   uploadPlaceholder.hidden = true;
   uploadPreview.hidden = false;
 
-  if (isImage) {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      receiptThumb.src = e.target.result;
-      receiptThumb.hidden = false;
-    };
-    reader.readAsDataURL(file);
-  } else {
-    receiptThumb.hidden = true;
-    receiptThumb.removeAttribute('src');
-  }
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    receiptThumb.src = e.target.result;
+    receiptThumb.hidden = false;
+  };
+  reader.readAsDataURL(file);
 }
 
 function clearReceiptFile() {
@@ -220,18 +296,24 @@ uploadZone.addEventListener('drop', (e) => {
 });
 
 /**
- * التحقق من صحة المدخلات
+ * التحقق من المدخلات الأساسية
  */
 function setError(id, msg) {
-  document.getElementById(id).textContent = msg;
+  const el = document.getElementById(id);
+  if (el) el.textContent = msg;
 }
 
-function validateForm() {
+function normalizePhone(raw) {
+  return raw
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/[\s\-().]/g, '');
+}
+
+function validateBasicFields() {
   let valid = true;
 
   if (!state.selectedShowId) {
     showError.hidden = false;
-    showError.scrollIntoView({ behavior: 'smooth', block: 'center' });
     valid = false;
   } else {
     showError.hidden = true;
@@ -239,10 +321,10 @@ function validateForm() {
 
   const firstName = firstNameInput.value.trim();
   const lastName = lastNameInput.value.trim();
-  const phone = phoneInput.value
-    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
-    .replace(/[\s\-().]/g, '');
-  const email = emailInput.value.trim();
+  const phone = normalizePhone(phoneInput.value);
+  const email = emailInput.value.trim().toLowerCase();
+
+  setError('err-receiptRef', '');
 
   if (firstName.length < 2) {
     setError('err-firstName', 'يرجى إدخال الاسم بشكل صحيح.');
@@ -273,7 +355,7 @@ function validateForm() {
   }
 
   if (!state.receiptFile) {
-    setError('err-receiptFile', 'يرجى إرفاق وصل الدفع (200 دج) لإصدار التذكرة.');
+    setError('err-receiptFile', 'يرجى إرفاق صورة واضحة لوصل الدفع.');
     valid = false;
   } else {
     setError('err-receiptFile', '');
@@ -290,9 +372,115 @@ function validateForm() {
 }
 
 /**
- * توليد رقم تذكرة فريد
+ * حساب بصمة SHA-256 للملف لمنع تكرار نفس الوصل
  */
-function generateTicketId() {
+async function computeFileHash(file) {
+  const buffer = await file.arrayBuffer();
+  const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/**
+ * فحص أبعاد الصورة للتأكد من وضوحها
+ */
+function checkImageDimensions(file) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve({ ok: img.naturalWidth >= 220 && img.naturalHeight >= 220, width: img.naturalWidth, height: img.naturalHeight });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve({ ok: false, width: 0, height: 0 });
+    };
+    img.src = url;
+  });
+}
+
+/**
+ * الفحص الآلي لصورة الوصل عبر OCR + التحقق من الوضوح والمبلغ والحساب
+ */
+async function verifyReceiptAutomatically(file, expectedAmount) {
+  const dim = await checkImageDimensions(file);
+  if (!dim.ok) {
+    return { ok: false, reason: 'أبعاد الصورة صغيرة جداً أو تالفة. يرجى رفع لقطة شاشة واضحة للوصل.' };
+  }
+
+  if (typeof window.Tesseract === 'undefined') {
+    return { ok: false, reason: 'تعذر تحميل محرك الفحص الآلي (Tesseract). يرجى التحقق من الاتصال بالإنترنت والمحاولة مجدداً.' };
+  }
+
+  ocrStatus.hidden = false;
+  ocrBar.style.width = '10%';
+  ocrStatusText.textContent = 'جاري قراءة بيانات الوصل آلياً...';
+
+  const result = await window.Tesseract.recognize(file, 'eng+fra', {
+    logger: (m) => {
+      if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+        const pct = Math.max(15, Math.round(m.progress * 100));
+        ocrBar.style.width = `${pct}%`;
+        ocrStatusText.textContent = `جاري فحص وضوح الوصل ومطابقة المبلغ (${pct}%)...`;
+      }
+    },
+  });
+
+  const text = (result?.data?.text || '').trim();
+  const confidence = result?.data?.confidence || 0;
+  const compact = text.toLowerCase().replace(/[\s,._-]+/g, '');
+
+  // التحقق من وضوح الوصل
+  if (text.length < 18 || confidence < 25) {
+    return {
+      ok: false,
+      reason: 'الصورة غير واضحة أو لا تحتوي على نص مقروء. يرجى تصوير/التقاط الوصل بشكل أوضح.',
+    };
+  }
+
+  // التحقق من وجود المبلغ المطلوب (200 / 400 / 600 / 800)
+  const amountStr = String(expectedAmount);
+  const hasAmount =
+    new RegExp(`(^|[^0-9])${amountStr}([.,]00)?([^0-9]|$)`).test(text) ||
+    compact.includes(`${amountStr}da`) ||
+    compact.includes(`${amountStr}dzd`);
+
+  if (!hasAmount) {
+    return {
+      ok: false,
+      reason: `لم يتم العثور على المبلغ المطلوب (${expectedAmount} دج) داخل الوصل المرفق.`,
+    };
+  }
+
+  // التحقق من رقم الحساب المستلم أو كلمات بريدي موب / بريد الجزائر
+  const hasRip =
+    compact.includes('0019994233') ||
+    compact.includes('19994233') ||
+    compact.includes('00799999001999423376');
+
+  const keywords = ['baridimob', 'poste', 'ccp', 'rip', 'dzd', 'montant', 'transfert', 'paiement', 'reference', 'succes', 'recu'];
+  const matchedKeywords = keywords.filter((kw) => compact.includes(kw));
+
+  if (!hasRip && matchedKeywords.length < 2) {
+    return {
+      ok: false,
+      reason: 'لم يتم التعرف على هذا الملف كوصل دفع بريدي موب / CCP صالح أو لا يظهر فيه رقم الحساب المستلم.',
+    };
+  }
+
+  // محاولة استخراج رقم العملية آلياً إن لم يدخله المستخدم
+  const refMatch = text.match(/(?:ref|réf|reference|référence|id|n°|numéro)[:\s#-]*([A-Z0-9-]{6,20})/i);
+  const extractedRef = refMatch ? refMatch[1].trim() : '';
+
+  return { ok: true, extractedRef, confidence: Math.round(confidence) };
+}
+
+/**
+ * توليد أرقام تذاكر فريدة
+ */
+function generateBaseCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
   for (let i = 0; i < 6; i += 1) {
@@ -301,156 +489,29 @@ function generateTicketId() {
   return `FH-2026-${code}`;
 }
 
-/**
- * تحويل النص إلى UTF-8 آمن لمكتبة qrcodejs
- */
 function toUtf8BytesString(str) {
   return unescape(encodeURIComponent(str));
 }
 
 /**
- * عرض التذكرة مع رمز QR
+ * رسم وتحميل تذكرة واحدة كصورة PNG
  */
-function renderTicket(ticket) {
-  document.getElementById('t-show-title').textContent = `${ticket.show.badge} — ${ticket.show.title}`;
-  document.getElementById('t-show-meta').textContent = `${ticket.show.date} • الساعة ${ticket.show.time}`;
-  document.getElementById('t-id').textContent = ticket.id;
-  document.getElementById('t-fullname').textContent = `${ticket.firstName} ${ticket.lastName}`;
-  document.getElementById('t-phone').textContent = ticket.phone;
-  document.getElementById('t-email').textContent = ticket.email;
-  document.getElementById('t-date').textContent = ticket.issuedAt;
-  document.getElementById('t-receipt').textContent = ticket.receiptRef
-    ? `${ticket.receiptName} (مرجع: ${ticket.receiptRef})`
-    : ticket.receiptName;
-
-  // محتوى رمز QR يحتوي على معلومات الشخص وحالة الدفع كاملة
-  const qrPayload = [
-    `TICKET: ${ticket.id}`,
-    `STATUS: PAID 200 DZD (تم الدفع)`,
-    `NAME: ${ticket.firstName} ${ticket.lastName}`,
-    `PHONE: ${ticket.phone}`,
-    `EMAIL: ${ticket.email}`,
-    `SHOW: ${ticket.show.title}`,
-    `DATE: ${ticket.show.date} ${ticket.show.time}`,
-    `VENUE: ${ticket.show.venue}`,
-    `RECEIPT: ${ticket.receiptRef || ticket.receiptName}`,
-    `ISSUED: ${ticket.issuedAt}`,
-  ].join('\n');
-
-  // إظهار التذكرة أولاً حتى لا يتأثر العرض بأي خطأ في مكتبة QR
-  bookingSection.hidden = true;
-  ticketSection.hidden = false;
-  ticketSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-
-  qrcodeContainer.innerHTML = '';
-
-  const shortPayload = `${ticket.id} | PAID 200 DZD | ${ticket.firstName} ${ticket.lastName} | ${ticket.phone} | ${ticket.show.badge}`;
-
-  if (typeof window.QRCode === 'function') {
-    try {
-      new window.QRCode(qrcodeContainer, {
-        text: toUtf8BytesString(qrPayload),
-        width: 168,
-        height: 168,
-        colorDark: '#16111b',
-        colorLight: '#ffffff',
-        correctLevel: window.QRCode.CorrectLevel.L,
-      });
-    } catch {
-      try {
-        qrcodeContainer.innerHTML = '';
-        new window.QRCode(qrcodeContainer, {
-          text: toUtf8BytesString(shortPayload),
-          width: 168,
-          height: 168,
-          colorDark: '#16111b',
-          colorLight: '#ffffff',
-          correctLevel: window.QRCode.CorrectLevel.L,
-        });
-      } catch {
-        qrcodeContainer.innerHTML = '';
-        const img = document.createElement('img');
-        img.alt = ticket.id;
-        img.width = 168;
-        img.height = 168;
-        img.src = `https://api.qrserver.com/v1/create-qr-code/?size=168x168&data=${encodeURIComponent(shortPayload)}`;
-        qrcodeContainer.appendChild(img);
-      }
-    }
-  } else {
-    const img = document.createElement('img');
-    img.alt = ticket.id;
-    img.width = 168;
-    img.height = 168;
-    img.src = `https://api.qrserver.com/v1/create-qr-code/?size=168x168&data=${encodeURIComponent(shortPayload)}`;
-    qrcodeContainer.appendChild(img);
-  }
-}
-
-form.addEventListener('submit', (e) => {
-  e.preventDefault();
-  if (!validateForm()) return;
-
-  const show = SHOWS.find((s) => s.id === state.selectedShowId);
-  const now = new Date();
-  const issuedAt = now.toLocaleString('en-GB', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
-  const ticket = {
-    id: generateTicketId(),
-    firstName: firstNameInput.value.trim(),
-    lastName: lastNameInput.value.trim(),
-    phone: phoneInput.value.trim(),
-    email: emailInput.value.trim(),
-    receiptRef: receiptRefInput.value.trim(),
-    receiptName: state.receiptFile.name,
-    issuedAt,
-    show,
-  };
-
-  state.lastTicket = ticket;
-  renderTicket(ticket);
-});
-
-/**
- * طباعة التذكرة
- */
-printTicketBtn.addEventListener('click', () => {
-  window.focus();
-  window.print();
-});
-
-/**
- * تحميل التذكرة كصورة PNG مباشرة عبر Canvas
- */
-downloadPngBtn.addEventListener('click', () => {
-  if (!state.lastTicket) return;
-  const ticket = state.lastTicket;
-
+function downloadSingleTicketPng(ticket, qrContainer) {
   const canvas = document.createElement('canvas');
   canvas.width = 960;
   canvas.height = 540;
   const ctx = canvas.getContext('2d');
 
-  // خلفية التذكرة
   ctx.fillStyle = '#fbf6e6';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // الشريط العلوي
   ctx.fillStyle = '#1b1326';
   ctx.fillRect(0, 0, canvas.width, 130);
 
-  // إطار ذهبي
   ctx.strokeStyle = '#b68923';
   ctx.lineWidth = 6;
   ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
 
-  // نصوص الشريط العلوي (من اليمين لليسار)
   ctx.direction = 'rtl';
   ctx.textAlign = 'right';
 
@@ -466,22 +527,20 @@ downloadPngBtn.addEventListener('click', () => {
   ctx.font = '20px Cairo, sans-serif';
   ctx.fillText(`${ticket.show.date} • الساعة ${ticket.show.time}`, 920, 114);
 
-  // شارة تم الدفع
   ctx.fillStyle = 'rgba(34, 197, 94, 0.2)';
   ctx.strokeStyle = '#4ade80';
   ctx.lineWidth = 2;
-  ctx.fillRect(36, 30, 180, 70);
-  ctx.strokeRect(36, 30, 180, 70);
+  ctx.fillRect(36, 30, 195, 70);
+  ctx.strokeRect(36, 30, 195, 70);
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#86efac';
-  ctx.font = 'bold 24px Cairo, sans-serif';
-  ctx.fillText('✔ تم الدفع', 126, 62);
+  ctx.font = 'bold 22px Cairo, sans-serif';
+  ctx.fillText(ticket.isFree ? '🎁 تذكرة مجانية' : '✔ تم الدفع', 133, 62);
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 20px Cairo, sans-serif';
-  ctx.fillText('200 دج', 126, 90);
+  ctx.font = 'bold 19px Cairo, sans-serif';
+  ctx.fillText(ticket.isFree ? 'عرض 4 + 1' : '200 دج', 133, 90);
 
-  // خط متقطع
   ctx.strokeStyle = '#c8b47c';
   ctx.lineWidth = 2;
   ctx.setLineDash([10, 8]);
@@ -491,14 +550,13 @@ downloadPngBtn.addEventListener('click', () => {
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // بيانات الزبون
   ctx.textAlign = 'right';
   const rows = [
-    ['رقم التذكرة:', ticket.id],
+    ['رقم التذكرة:', ticket.ticketId],
     ['الاسم واللقب:', `${ticket.firstName} ${ticket.lastName}`],
     ['رقم الهاتف:', ticket.phone],
     ['البريد الإلكتروني:', ticket.email],
-    ['حالة الدفع:', 'مدفوعة بالكامل (200 دج)'],
+    ['حالة الدفع:', ticket.isFree ? 'تذكرة مجانية (عرض 4+1)' : `مدفوعة (إجمالي الوصل: ${ticket.totalAmount} دج)`],
     ['وصل الدفع:', ticket.receiptRef ? `${ticket.receiptName} (${ticket.receiptRef})` : ticket.receiptName],
     ['تاريخ الإصدار:', ticket.issuedAt],
   ];
@@ -510,14 +568,13 @@ downloadPngBtn.addEventListener('click', () => {
     ctx.fillText(label, 920, y);
 
     ctx.fillStyle = '#16111b';
-    ctx.font = 'bold 21px Cairo, sans-serif';
+    ctx.font = 'bold 20px Cairo, sans-serif';
     ctx.fillText(val, 760, y);
     y += 42;
   });
 
-  // مربع QR على اليسار
-  const qrImg = qrcodeContainer.querySelector('img');
-  const qrCanvas = qrcodeContainer.querySelector('canvas');
+  const qrImg = qrContainer.querySelector('img');
+  const qrCanvas = qrContainer.querySelector('canvas');
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(46, 178, 224, 260);
   ctx.strokeStyle = '#e5d8b2';
@@ -533,7 +590,6 @@ downloadPngBtn.addEventListener('click', () => {
   ctx.font = '15px Cairo, sans-serif';
   ctx.fillText('امسح الرمز للتحقق من التذكرة', 158, 412);
 
-  // التذييل
   ctx.fillStyle = '#f0e5c4';
   ctx.fillRect(6, 488, canvas.width - 12, 46);
   ctx.fillStyle = '#4a3b18';
@@ -544,15 +600,265 @@ downloadPngBtn.addEventListener('click', () => {
   ctx.fillText('ثقافة • فن • إبداع', 36, 518);
 
   const link = document.createElement('a');
-  link.download = `ticket-${ticket.id}.png`;
+  link.download = `ticket-${ticket.ticketId}.png`;
   link.href = canvas.toDataURL('image/png');
   document.body.appendChild(link);
   link.click();
   link.remove();
+}
+
+/**
+ * عرض جميع التذاكر الصادرة مع رموز QR مستقلة
+ */
+function renderTickets(order) {
+  ticketsList.innerHTML = '';
+  const total = order.ticketIds.length;
+  successTitle.textContent =
+    total > 1
+      ? `تم التحقق من الوصل وإصدار ${total} تذاكر بنجاح!`
+      : 'تم التحقق من الوصل وإصدار تذكرتك بنجاح!';
+
+  order.ticketIds.forEach((ticketId, idx) => {
+    const isFree = order.freeCount > 0 && idx >= order.paidCount;
+    const ticketData = {
+      ticketId,
+      isFree,
+      firstName: order.firstName,
+      lastName: order.lastName,
+      phone: order.phone,
+      email: order.email,
+      receiptRef: order.receiptRef,
+      receiptName: order.receiptName,
+      totalAmount: order.totalAmount,
+      issuedAt: order.issuedAt,
+      show: order.show,
+    };
+
+    const wrap = document.createElement('div');
+    wrap.className = 'ticket-item-wrap';
+
+    const card = document.createElement('article');
+    card.className = 'ticket-card';
+    card.innerHTML = `
+      <div class="ticket-top">
+        <div class="ticket-brand">
+          <span class="ticket-org">جمعية فن الحياة الثقافية — تيارت (${idx + 1} / ${total})</span>
+          <h2>${order.show.badge} — ${order.show.title}</h2>
+          <p class="ticket-show-meta">${order.show.date} • الساعة ${order.show.time}</p>
+          ${isFree ? '<span class="ticket-free-tag">🎁 تذكرة مجانية (عرض 4 + 1)</span>' : ''}
+        </div>
+        <div class="ticket-paid-badge">
+          <span class="paid-check">${isFree ? '🎁 مجانية' : '✔ تم الدفع'}</span>
+          <span class="paid-price">${isFree ? 'عرض 4+1' : `${TICKET_PRICE} دج`}</span>
+        </div>
+      </div>
+
+      <div class="ticket-divider">
+        <span class="notch notch-right"></span>
+        <span class="dashed-line"></span>
+        <span class="notch notch-left"></span>
+      </div>
+
+      <div class="ticket-body">
+        <div class="ticket-info-grid">
+          <div class="t-field">
+            <span class="t-label">رقم التذكرة</span>
+            <strong class="t-value mono" dir="ltr">${ticketId}</strong>
+          </div>
+          <div class="t-field">
+            <span class="t-label">حالة الدفع</span>
+            <strong class="t-value status-paid">${isFree ? 'تذكرة مجانية (عرض 4+1)' : `تم الدفع (وصل: ${order.totalAmount} دج)`}</strong>
+          </div>
+          <div class="t-field">
+            <span class="t-label">الاسم واللقب</span>
+            <strong class="t-value">${order.firstName} ${order.lastName}</strong>
+          </div>
+          <div class="t-field">
+            <span class="t-label">رقم الهاتف</span>
+            <strong class="t-value" dir="ltr">${order.phone}</strong>
+          </div>
+          <div class="t-field t-field-wide">
+            <span class="t-label">البريد الإلكتروني</span>
+            <strong class="t-value" dir="ltr">${order.email}</strong>
+          </div>
+          <div class="t-field">
+            <span class="t-label">تاريخ الحجز</span>
+            <strong class="t-value" dir="ltr">${order.issuedAt}</strong>
+          </div>
+          <div class="t-field">
+            <span class="t-label">مرجع الوصل</span>
+            <strong class="t-value">${order.receiptRef || order.receiptName}</strong>
+          </div>
+        </div>
+
+        <div class="ticket-qr-box">
+          <div class="qrcode-container" aria-label="رمز QR للتذكرة"></div>
+          <span class="qr-hint">امسح الرمز للتحقق من بيانات صاحب التذكرة وحالة الدفع</span>
+        </div>
+      </div>
+
+      <div class="ticket-footer">
+        <span>📍 دار الثقافة والفنون علي معاشي - ولاية تيارت</span>
+        <span>ثقافة • فن • إبداع</span>
+      </div>
+    `;
+
+    const qrBox = card.querySelector('.qrcode-container');
+    const shortPayload = `${ticketId} | ${isFree ? 'FREE 4+1' : `PAID ${order.totalAmount} DZD`} | ${order.firstName} ${order.lastName} | ${order.phone} | ${order.show.badge}`;
+
+    if (typeof window.QRCode === 'function') {
+      try {
+        new window.QRCode(qrBox, {
+          text: toUtf8BytesString(shortPayload),
+          width: 168,
+          height: 168,
+          colorDark: '#16111b',
+          colorLight: '#ffffff',
+          correctLevel: window.QRCode.CorrectLevel.L,
+        });
+      } catch {
+        qrBox.innerHTML = '';
+        const img = document.createElement('img');
+        img.alt = ticketId;
+        img.width = 168;
+        img.height = 168;
+        img.src = `https://api.qrserver.com/v1/create-qr-code/?size=168x168&data=${encodeURIComponent(shortPayload)}`;
+        qrBox.appendChild(img);
+      }
+    } else {
+      const img = document.createElement('img');
+      img.alt = ticketId;
+      img.width = 168;
+      img.height = 168;
+      img.src = `https://api.qrserver.com/v1/create-qr-code/?size=168x168&data=${encodeURIComponent(shortPayload)}`;
+      qrBox.appendChild(img);
+    }
+
+    const dlBtn = document.createElement('button');
+    dlBtn.type = 'button';
+    dlBtn.className = 'btn-secondary no-print';
+    dlBtn.textContent = `📥 تحميل التذكرة (${idx + 1}) كصورة PNG`;
+    dlBtn.addEventListener('click', () => downloadSingleTicketPng(ticketData, qrBox));
+
+    wrap.appendChild(card);
+    wrap.appendChild(dlBtn);
+    ticketsList.appendChild(wrap);
+  });
+
+  bookingSection.hidden = true;
+  ticketSection.hidden = false;
+  ticketSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/**
+ * إرسال النموذج والتحقق الصارم من التكرار والوضوح
+ */
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (state.isProcessing) return;
+  if (!validateBasicFields()) return;
+
+  state.isProcessing = true;
+  submitBtn.disabled = true;
+  const origBtnHtml = submitBtn.innerHTML;
+  submitBtn.innerHTML = '<span>جاري الفحص الآلي للوصل...</span>';
+
+  try {
+    const show = SHOWS.find((s) => s.id === state.selectedShowId);
+    const { paidCount, freeCount, totalTickets, totalAmount } = getOrderSummary();
+    const phone = normalizePhone(phoneInput.value);
+    const email = emailInput.value.trim().toLowerCase();
+    const manualRef = receiptRefInput.value.trim();
+
+    const existing = loadBookings();
+    const fileHash = await computeFileHash(state.receiptFile);
+
+    // 1. منع إعادة استخدام نفس صورة الوصل
+    if (existing.some((b) => b.receiptHash === fileHash)) {
+      setError('err-receiptFile', 'هذا الوصل تم استخدامه مسبقاً! لا يمكن إصدار تذاكر بنفس الوصل مرتين.');
+      return;
+    }
+
+    // 2. منع تكرار تسجيل نفس الشخص (الهاتف أو البريد) لنفس العرض
+    if (existing.some((b) => b.showId === show.id && (b.phone === phone || b.email === email))) {
+      setError('err-phone', 'تم تسجيل هذا الرقم أو البريد الإلكتروني مسبقاً لهذا العرض. لا يمكن تكرار نفس المعلومات مرتين.');
+      return;
+    }
+
+    // 3. منع تكرار نفس رقم المرجع
+    if (manualRef && existing.some((b) => b.receiptRef && b.receiptRef.toLowerCase() === manualRef.toLowerCase())) {
+      setError('err-receiptRef', 'رقم العملية / المرجع هذا مستخدم مسبقاً.');
+      return;
+    }
+
+    // 4. الفحص الآلي للوضوح والمبلغ والحساب عبر OCR
+    const ocrResult = await verifyReceiptAutomatically(state.receiptFile, totalAmount);
+    if (!ocrResult.ok) {
+      setError('err-receiptFile', ocrResult.reason);
+      return;
+    }
+
+    const finalRef = manualRef || ocrResult.extractedRef || '';
+    if (finalRef && existing.some((b) => b.receiptRef && b.receiptRef.toLowerCase() === finalRef.toLowerCase())) {
+      setError('err-receiptFile', `رقم العملية المستخرج (${finalRef}) مستخدم مسبقاً.`);
+      return;
+    }
+
+    // 5. توليد التذاكر وحفظ الطلب
+    const baseCode = generateBaseCode();
+    const ticketIds = Array.from({ length: totalTickets }, (_, i) =>
+      totalTickets === 1 ? baseCode : `${baseCode}-${i + 1}`,
+    );
+
+    const issuedAt = new Date().toLocaleString('en-GB', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    const order = {
+      id: baseCode,
+      showId: show.id,
+      show,
+      firstName: firstNameInput.value.trim(),
+      lastName: lastNameInput.value.trim(),
+      phone,
+      email,
+      paidCount,
+      freeCount,
+      totalTickets,
+      totalAmount,
+      receiptRef: finalRef,
+      receiptName: state.receiptFile.name,
+      receiptHash: fileHash,
+      ticketIds,
+      issuedAt,
+    };
+
+    saveBooking(order);
+    renderTickets(order);
+  } finally {
+    state.isProcessing = false;
+    submitBtn.disabled = false;
+    submitBtn.innerHTML = origBtnHtml;
+    ocrStatus.hidden = true;
+    ocrBar.style.width = '0%';
+  }
 });
 
 /**
- * حجز تذكرة جديدة
+ * طباعة جميع التذاكر
+ */
+printTicketBtn.addEventListener('click', () => {
+  document.body.classList.remove('printing-admin');
+  window.focus();
+  window.print();
+});
+
+/**
+ * حجز تذاكر جديدة
  */
 newBookingBtn.addEventListener('click', () => {
   form.reset();
@@ -564,5 +870,169 @@ newBookingBtn.addEventListener('click', () => {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 
+/* =========================================================
+   لوحة الإدارة السرية (Admin Panel)
+   تُفتح عبر: 5 نقرات على التذييل، أو Ctrl+Shift+A، أو #admin
+   ========================================================= */
+let footerClicks = 0;
+let footerTimer = null;
+
+function openAdminAuth() {
+  bookingSection.hidden = true;
+  ticketSection.hidden = true;
+  adminSection.hidden = false;
+  adminAuthCard.hidden = false;
+  adminDashboard.hidden = true;
+  adminPinInput.value = '';
+  adminPinErr.textContent = '';
+  adminPinInput.focus();
+}
+
+function closeAdminPanel() {
+  adminSection.hidden = true;
+  bookingSection.hidden = false;
+  document.body.classList.remove('printing-admin');
+}
+
+function renderAdminDashboard() {
+  const bookings = loadBookings();
+  const q = adminSearch.value.trim().toLowerCase();
+
+  let totalTickets = 0;
+  let totalRevenue = 0;
+  let show2Count = 0;
+  let show3Count = 0;
+
+  bookings.forEach((b) => {
+    totalTickets += b.totalTickets || 1;
+    totalRevenue += b.totalAmount || 0;
+    if (b.showId === 'show-2') show2Count += b.totalTickets || 1;
+    if (b.showId === 'show-3') show3Count += b.totalTickets || 1;
+  });
+
+  document.getElementById('stat-orders').textContent = String(bookings.length);
+  document.getElementById('stat-tickets').textContent = String(totalTickets);
+  document.getElementById('stat-revenue').textContent = `${totalRevenue} دج`;
+  document.getElementById('stat-shows').textContent = `${show2Count} / ${show3Count}`;
+  document.getElementById('admin-print-date').textContent = `تاريخ الطباعة: ${new Date().toLocaleString('ar-DZ')}`;
+
+  const filtered = bookings.filter((b) => {
+    if (!q) return true;
+    const hay = `${b.firstName} ${b.lastName} ${b.phone} ${b.email} ${b.ticketIds.join(' ')} ${b.receiptRef}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  adminTbody.innerHTML = '';
+  if (filtered.length === 0) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td colspan="10" style="text-align:center;">لا توجد تسجيلات مطابقة حتى الآن.</td>';
+    adminTbody.appendChild(tr);
+    return;
+  }
+
+  filtered.forEach((b, idx) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${idx + 1}</td>
+      <td>${b.firstName} ${b.lastName}</td>
+      <td dir="ltr">${b.phone}</td>
+      <td dir="ltr">${b.email}</td>
+      <td>${b.show?.badge || b.showId}</td>
+      <td>${b.totalTickets}</td>
+      <td>${b.totalAmount} دج</td>
+      <td dir="ltr">${b.receiptRef || b.receiptName}</td>
+      <td dir="ltr">${b.ticketIds.join(', ')}</td>
+      <td dir="ltr">${b.issuedAt}</td>
+    `;
+    adminTbody.appendChild(tr);
+  });
+}
+
+footerSecretTrigger.addEventListener('click', () => {
+  footerClicks += 1;
+  clearTimeout(footerTimer);
+  footerTimer = setTimeout(() => {
+    footerClicks = 0;
+  }, 2500);
+  if (footerClicks >= 5) {
+    footerClicks = 0;
+    openAdminAuth();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') {
+    e.preventDefault();
+    openAdminAuth();
+  }
+});
+
+if (window.location.hash === '#admin') {
+  openAdminAuth();
+}
+
+adminLoginForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (adminPinInput.value.trim() === ADMIN_PIN) {
+    adminPinErr.textContent = '';
+    adminAuthCard.hidden = true;
+    adminDashboard.hidden = false;
+    renderAdminDashboard();
+  } else {
+    adminPinErr.textContent = 'رمز الدخول غير صحيح.';
+  }
+});
+
+closeAdminBtn.addEventListener('click', closeAdminPanel);
+adminExitBtn.addEventListener('click', closeAdminPanel);
+adminSearch.addEventListener('input', renderAdminDashboard);
+
+adminPrintBtn.addEventListener('click', () => {
+  document.body.classList.add('printing-admin');
+  window.focus();
+  window.print();
+});
+
+window.addEventListener('afterprint', () => {
+  document.body.classList.remove('printing-admin');
+});
+
+adminCsvBtn.addEventListener('click', () => {
+  const bookings = loadBookings();
+  const headers = ['الرقم', 'الاسم', 'اللقب', 'الهاتف', 'البريد', 'العرض', 'عدد التذاكر', 'المبلغ (دج)', 'المرجع', 'أرقام التذاكر', 'التاريخ'];
+  const lines = [headers.join(',')];
+  bookings.forEach((b, i) => {
+    const row = [
+      i + 1,
+      b.firstName,
+      b.lastName,
+      b.phone,
+      b.email,
+      b.show?.title || b.showId,
+      b.totalTickets,
+      b.totalAmount,
+      b.receiptRef || b.receiptName,
+      b.ticketIds.join(' | '),
+      b.issuedAt,
+    ].map((v) => `"${String(v).replace(/"/g, '""')}"`);
+    lines.push(row.join(','));
+  });
+  const blob = new Blob([`\uFEFF${lines.join('\n')}`], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'registrations-fan-elhayat.csv';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+});
+
+adminClearBtn.addEventListener('click', () => {
+  if (window.confirm('هل أنت متأكد من مسح سجل المسجلين بالكامل من هذا الجهاز؟')) {
+    localStorage.removeItem(STORAGE_KEY);
+    renderAdminDashboard();
+  }
+});
+
 // تشغيل أولي
 renderShows();
+updateSummaryUI();

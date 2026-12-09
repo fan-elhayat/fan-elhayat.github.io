@@ -9,12 +9,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
-  <!-- QRCode.js CDN with graceful fallback handled in app.js -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
-  <header class="hero">
+  <header class="hero no-print">
     <div class="hero-overlay"></div>
     <div class="container hero-content">
       <div class="badge-row">
@@ -29,21 +29,22 @@
       </p>
       <div class="hero-meta">
         <span>📍 دار الثقافة والفنون علي معاشي - تيارت</span>
-        <span>🎟️ سعر التذكرة الموحد: <strong>200 دج</strong></span>
+        <span>🎟️ سعر التذكرة: <strong>200 دج</strong></span>
+        <span class="promo-pill">🎁 عرض خاص: ادفع 4 تذاكر واحصل على الـ 5 مجاناً!</span>
       </div>
     </div>
   </header>
 
   <main class="container main-layout">
     <!-- Booking Flow -->
-    <section id="booking-section" class="booking-section">
-      <!-- Step 1: Choose Show -->
+    <section id="booking-section" class="booking-section no-print">
+      <!-- Step 1: Choose Show & Quantity -->
       <div class="card step-card">
         <div class="step-header">
           <span class="step-num">1</span>
           <div>
-            <h2>اختر العرض المسرحي</h2>
-            <p class="step-sub">حدد العرض الذي ترغب في حضوره (سعر التذكرة 200 دينار جزائري)</p>
+            <h2>اختر العرض المسرحي وعدد التذاكر</h2>
+            <p class="step-sub">عرض خاص: عند شراء 4 تذاكر (800 دج) تحصل على التذكرة الخامسة مجاناً (5 تذاكر)</p>
           </div>
         </div>
 
@@ -51,6 +52,29 @@
           <!-- Populated dynamically by app.js -->
         </div>
         <p id="show-error" class="field-error" hidden>يرجى اختيار العرض المسرحي أولاً.</p>
+
+        <div class="qty-section">
+          <label class="qty-title">اختر عدد التذاكر:</label>
+          <div id="qty-grid" class="qty-grid" role="radiogroup" aria-label="عدد التذاكر">
+            <button type="button" class="qty-card selected" data-paid="1">
+              <strong>1 تذكرة</strong>
+              <span>200 دج</span>
+            </button>
+            <button type="button" class="qty-card" data-paid="2">
+              <strong>2 تذكرتان</strong>
+              <span>400 دج</span>
+            </button>
+            <button type="button" class="qty-card" data-paid="3">
+              <strong>3 تذاكر</strong>
+              <span>600 دج</span>
+            </button>
+            <button type="button" class="qty-card qty-promo" data-paid="4">
+              <span class="qty-badge">🎁 +1 مجاناً</span>
+              <strong>5 تذاكر (4 + 1)</strong>
+              <span>800 دج فقط</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- Step 2: Payment Info -->
@@ -58,8 +82,8 @@
         <div class="step-header">
           <span class="step-num">2</span>
           <div>
-            <h2>معلومات الدفع (200 دج)</h2>
-            <p class="step-sub">قم بتحويل مبلغ <strong>200 دينار جزائري</strong> عبر بريدي موب (BaridiMob) أو CCP ثم أرفق وصل الدفع في الخطوة التالية</p>
+            <h2>معلومات الدفع (<span id="step2-amount">200 دج</span>)</h2>
+            <p class="step-sub">قم بتحويل المبلغ المطلوب عبر بريدي موب (BaridiMob) أو CCP ثم أرفق صورة واضحة لوصل الدفع</p>
           </div>
         </div>
 
@@ -75,8 +99,12 @@
               </div>
             </div>
             <div class="rip-row">
-              <span class="rip-label">المبلغ المطلوب:</span>
-              <span class="rip-amount">200 دج (دينار جزائري)</span>
+              <span class="rip-label">عدد التذاكر التي ستصدر:</span>
+              <strong id="summary-tickets" class="rip-value">1 تذكرة</strong>
+            </div>
+            <div class="rip-row">
+              <span class="rip-label">المبلغ المطلوب تحويله:</span>
+              <span id="summary-amount" class="rip-amount">200 دج (دينار جزائري)</span>
             </div>
           </div>
         </div>
@@ -88,7 +116,7 @@
           <span class="step-num">3</span>
           <div>
             <h2>معلومات الزبون ووصل الدفع</h2>
-            <p class="step-sub">أدخل بياناتك الشخصية وأرفق صورة أو ملف وصل الدفع لإصدار تذكرتك فوراً</p>
+            <p class="step-sub">يتم فحص وضوح الوصل ومطابقة المبلغ ورقم الحساب آلياً قبل إصدار التذاكر</p>
           </div>
         </div>
 
@@ -118,25 +146,26 @@
           </div>
 
           <div class="form-group form-group-full">
-            <label for="receiptRef">رقم العملية / مرجع الوصل (اختياري)</label>
-            <input type="text" id="receiptRef" name="receiptRef" dir="ltr" placeholder="مثال: 123456789 (إن وجد في الوصل)" />
+            <label for="receiptRef">رقم العملية / مرجع الوصل (اختياري — يُستخرج آلياً إن وُجد)</label>
+            <input type="text" id="receiptRef" name="receiptRef" dir="ltr" placeholder="مثال: 123456789" />
+            <span class="field-error" id="err-receiptRef"></span>
           </div>
 
           <div class="form-group form-group-full">
-            <label for="receiptFile">وصل الدفع (200 دج) — صورة أو PDF <span class="req">*</span></label>
+            <label for="receiptFile">صورة وصل الدفع (<span id="label-amount">200 دج</span>) — يجب أن تكون واضحة <span class="req">*</span></label>
             <div id="upload-zone" class="upload-zone">
-              <input type="file" id="receiptFile" name="receiptFile" accept="image/*,.pdf" required />
+              <input type="file" id="receiptFile" name="receiptFile" accept="image/*" required />
               <div id="upload-placeholder" class="upload-placeholder">
                 <div class="upload-icon">📄</div>
-                <p><strong>اضغط لاختيار وصل الدفع</strong> أو اسحب الملف هنا</p>
-                <span>يدعم جميع الصور (JPG, PNG, WEBP...) أو ملفات PDF بأي حجم</span>
+                <p><strong>اضغط لاختيار صورة وصل الدفع</strong> أو اسحبها هنا</p>
+                <span>يدعم جميع الصور الواضحة (JPG, PNG, WEBP) بأي حجم — للفحص الآلي الفوري</span>
               </div>
               <div id="upload-preview" class="upload-preview" hidden>
                 <img id="receipt-thumb" alt="معاينة وصل الدفع" hidden />
                 <div class="upload-file-info">
                   <span id="receipt-filename" class="file-name"></span>
                   <span id="receipt-filesize" class="file-size"></span>
-                  <button type="button" id="remove-receipt-btn" class="btn-link-danger">تغيير الملف</button>
+                  <button type="button" id="remove-receipt-btn" class="btn-link-danger">تغيير الصورة</button>
                 </div>
               </div>
             </div>
@@ -144,105 +173,129 @@
           </div>
         </div>
 
+        <div id="ocr-status" class="ocr-status" hidden>
+          <div class="ocr-bar-wrap">
+            <div id="ocr-bar" class="ocr-bar"></div>
+          </div>
+          <p id="ocr-status-text">جاري فحص وضوح الوصل والتحقق آلياً...</p>
+        </div>
+
         <div class="form-actions">
           <button type="submit" class="btn-primary" id="submit-btn">
-            <span>تأكيد الدفع وإصدار التذكرة مع QR</span>
+            <span>تحقق آلياً وأصدر التذاكر مع QR</span>
             <span aria-hidden="true">🎟️</span>
           </button>
         </div>
       </form>
     </section>
 
-    <!-- Generated Ticket Section -->
+    <!-- Generated Tickets Section -->
     <section id="ticket-section" class="ticket-section" hidden aria-live="polite">
-      <div class="success-banner">
+      <div class="success-banner no-print">
         <span class="success-icon">✅</span>
         <div>
-          <h3>تم إصدار تذكرتك بنجاح!</h3>
-          <p>يرجى الاحتفاظ بهذه التذكرة أو طباعتها وإبراز رمز QR عند مدخل دار الثقافة والفنون علي معاشي.</p>
+          <h3 id="success-title">تم التحقق من الوصل وإصدار تذكرتك بنجاح!</h3>
+          <p id="success-desc">يرجى الاحتفاظ بالتذاكر أو طباعتها وإبراز رمز QR عند مدخل دار الثقافة والفنون علي معاشي.</p>
         </div>
       </div>
 
-      <article id="ticket-card" class="ticket-card">
-        <div class="ticket-top">
-          <div class="ticket-brand">
-            <span class="ticket-org">جمعية فن الحياة الثقافية — تيارت</span>
-            <h2 id="t-show-title">اسم العرض المسرحي</h2>
-            <p id="t-show-meta" class="ticket-show-meta"></p>
-          </div>
-          <div class="ticket-paid-badge">
-            <span class="paid-check">✔ تم الدفع</span>
-            <span class="paid-price">200 دج</span>
-          </div>
-        </div>
-
-        <div class="ticket-divider">
-          <span class="notch notch-right"></span>
-          <span class="dashed-line"></span>
-          <span class="notch notch-left"></span>
-        </div>
-
-        <div class="ticket-body">
-          <div class="ticket-info-grid">
-            <div class="t-field">
-              <span class="t-label">رقم التذكرة</span>
-              <strong id="t-id" class="t-value mono" dir="ltr"></strong>
-            </div>
-            <div class="t-field">
-              <span class="t-label">حالة الدفع</span>
-              <strong class="t-value status-paid">مدفوعة بالكامل (200 دج)</strong>
-            </div>
-            <div class="t-field">
-              <span class="t-label">الاسم واللقب</span>
-              <strong id="t-fullname" class="t-value"></strong>
-            </div>
-            <div class="t-field">
-              <span class="t-label">رقم الهاتف</span>
-              <strong id="t-phone" class="t-value" dir="ltr"></strong>
-            </div>
-            <div class="t-field t-field-wide">
-              <span class="t-label">البريد الإلكتروني</span>
-              <strong id="t-email" class="t-value" dir="ltr"></strong>
-            </div>
-            <div class="t-field">
-              <span class="t-label">تاريخ الحجز</span>
-              <strong id="t-date" class="t-value" dir="ltr"></strong>
-            </div>
-            <div class="t-field">
-              <span class="t-label">وصل الدفع المرفق</span>
-              <strong id="t-receipt" class="t-value"></strong>
-            </div>
-          </div>
-
-          <div class="ticket-qr-box">
-            <div id="qrcode" class="qrcode-container" aria-label="رمز QR للتذكرة"></div>
-            <span class="qr-hint">امسح الرمز للتحقق من بيانات صاحب التذكرة وحالة الدفع</span>
-          </div>
-        </div>
-
-        <div class="ticket-footer">
-          <span>📍 دار الثقافة والفنون علي معاشي - ولاية تيارت</span>
-          <span>ثقافة • فن • إبداع</span>
-        </div>
-      </article>
+      <div id="tickets-list" class="tickets-list">
+        <!-- Populated dynamically by app.js -->
+      </div>
 
       <div class="ticket-actions no-print">
-        <button type="button" id="download-png-btn" class="btn-primary">
-          📥 تحميل التذكرة كصورة (PNG)
-        </button>
-        <button type="button" id="print-ticket-btn" class="btn-secondary">
-          🖨️ طباعة / حفظ PDF
+        <button type="button" id="print-ticket-btn" class="btn-primary">
+          🖨️ طباعة جميع التذاكر / حفظ PDF
         </button>
         <button type="button" id="new-booking-btn" class="btn-ghost">
-          + حجز تذكرة أخرى
+          + حجز تذاكر أخرى
         </button>
+      </div>
+    </section>
+
+    <!-- Secret Admin Section -->
+    <section id="admin-section" class="admin-section" hidden>
+      <div class="card admin-auth-card no-print" id="admin-auth-card">
+        <div class="admin-head">
+          <h2>🔐 لوحة إدارة المبيعات والحضور</h2>
+          <button type="button" id="close-admin-btn" class="btn-ghost">إغلاق</button>
+        </div>
+        <p class="step-sub">أدخل رمز الدخول الخاص بالمدير لعرض الإحصائيات وقائمة المسجلين.</p>
+        <form id="admin-login-form" class="admin-login-form">
+          <input type="password" id="admin-pin" placeholder="رمز الدخول السري" autocomplete="off" required />
+          <button type="submit" class="btn-primary">دخول</button>
+        </form>
+        <p id="admin-pin-err" class="field-error"></p>
+      </div>
+
+      <div class="card admin-dashboard" id="admin-dashboard" hidden>
+        <div class="admin-head no-print">
+          <div>
+            <h2>📊 إحصائيات وسجل المسجلين — جمعية فن الحياة الثقافية</h2>
+            <p class="step-sub">سجل فوري للمبيعات والتذاكر الصادرة</p>
+          </div>
+          <div class="admin-head-actions">
+            <button type="button" id="admin-print-btn" class="btn-secondary">🖨️ طباعة كل المسجلين</button>
+            <button type="button" id="admin-csv-btn" class="btn-secondary">📥 تصدير Excel / CSV</button>
+            <button type="button" id="admin-clear-btn" class="btn-link-danger">مسح السجل</button>
+            <button type="button" id="admin-exit-btn" class="btn-ghost">العودة للصفحة</button>
+          </div>
+        </div>
+
+        <div class="print-only-header">
+          <h2>سجل المسجلين — الأيام التكوينية للمسرح والفنون الدرامية (جمعية فن الحياة الثقافية)</h2>
+          <p id="admin-print-date"></p>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">إجمالي الطلبات</span>
+            <strong id="stat-orders">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">إجمالي التذاكر الصادرة</span>
+            <strong id="stat-tickets">0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">إجمالي المداخيل</span>
+            <strong id="stat-revenue">0 دج</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">تذاكر العرض الثاني / الثالث</span>
+            <strong id="stat-shows">0 / 0</strong>
+          </div>
+        </div>
+
+        <div class="admin-filter no-print">
+          <input type="text" id="admin-search" placeholder="ابحث بالاسم، الهاتف، أو رقم التذكرة..." />
+        </div>
+
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>الاسم واللقب</th>
+                <th>الهاتف</th>
+                <th>البريد الإلكتروني</th>
+                <th>العرض</th>
+                <th>التذاكر</th>
+                <th>المبلغ</th>
+                <th>المرجع / الوصل</th>
+                <th>أرقام التذاكر</th>
+                <th>التاريخ</th>
+              </tr>
+            </thead>
+            <tbody id="admin-tbody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="site-footer no-print">
     <div class="container">
-      <p>جمعية فن الحياة الثقافية — الأيام التكوينية للمسرح والفنون الدرامية (الطبعة الثانية) • تيارت</p>
+      <p id="footer-secret-trigger">جمعية فن الحياة الثقافية — الأيام التكوينية للمسرح والفنون الدرامية (الطبعة الثانية) • تيارت</p>
     </div>
   </footer>
 </body>
