@@ -368,6 +368,7 @@ function renderTicket(ticket) {
           correctLevel: window.QRCode.CorrectLevel.L,
         });
       } catch {
+        qrcodeContainer.innerHTML = '';
         const img = document.createElement('img');
         img.alt = ticket.id;
         img.width = 168;
