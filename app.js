@@ -35,7 +35,7 @@ const STORAGE_KEY = 'fan_elhayat_bookings_v1';
 const PENDING_CHARGILY_KEY = 'fan_elhayat_pending_chargily';
 const ADMIN_PIN = '2026';
 // ضع رابط Cloudflare Worker هنا بعد نشره لتفعيل الدفع الآلي بالبطاقة الذهبية / CIB
-const CHARGILY_WORKER_URL = '';
+const CHARGILY_WORKER_URL = 'https://fan-elhayat-pay.kd9041470.workers.dev';
 
 const state = {
   selectedShowId: null,
