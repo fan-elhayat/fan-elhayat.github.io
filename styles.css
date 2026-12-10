@@ -1446,6 +1446,39 @@ input:focus {
     background: #fff !important;
     border: 1px solid #9ca3af !important;
     white-space: normal !important;
+    padding: 0.35rem 0.4rem !important;
+    font-size: 11px !important;
+    word-break: break-word !important;
+  }
+
+  body.printing-admin .table-wrap {
+    overflow: visible !important;
+  }
+
+  body.printing-admin .admin-table {
+    width: 100% !important;
+    table-layout: auto !important;
+  }
+
+  body.printing-admin .admin-table thead {
+    display: table-header-group;
+  }
+
+  body.printing-admin .admin-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body.printing-admin .admin-chart-box {
+    background: #fff !important;
+    color: #000 !important;
+    border: 1px solid #d1d5db !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body.printing-admin .admin-chart-box h3 {
+    color: #000 !important;
   }
 
   .ticket-card {

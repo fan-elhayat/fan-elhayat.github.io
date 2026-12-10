@@ -33,8 +33,8 @@ const SHOWS = [
 const TICKET_PRICE = 200;
 const STORAGE_KEY = 'fan_elhayat_bookings_v1';
 const PENDING_CHARGILY_KEY = 'fan_elhayat_pending_chargily';
-const ADMIN_PIN = '2026';
-// ضع رابط Cloudflare Worker هنا بعد نشره لتفعيل الدفع الآلي بالبطاقة الذهبية / CIB
+const ADMIN_PIN = '06560417652026';
+// ضع رابط Cloudflare Worker هنا بعد نشره لتفعيل الدفع الآلي بالبطاقة الذهبية / CIB ومزامنة السجل
 const CHARGILY_WORKER_URL = 'https://fan-elhayat-pay.kd9041470.workers.dev';
 
 const state = {
@@ -108,6 +108,8 @@ const adminExitBtn = document.getElementById('admin-exit-btn');
 const adminPrintBtn = document.getElementById('admin-print-btn');
 const adminCsvBtn = document.getElementById('admin-csv-btn');
 const adminClearBtn = document.getElementById('admin-clear-btn');
+const adminRefreshBtn = document.getElementById('admin-refresh-btn');
+const adminSyncStatus = document.getElementById('admin-sync-status');
 const adminSearch = document.getElementById('admin-search');
 const adminTbody = document.getElementById('admin-tbody');
 const adminChartCanvas = document.getElementById('admin-chart');
@@ -153,8 +155,11 @@ function updateSummaryUI() {
 }
 
 /**
- * قراءة وحفظ السجلات في localStorage
+ * قراءة وحفظ السجلات في localStorage + المزامنة السحابية عبر Cloudflare Worker
  */
+let remoteBookingsCache = [];
+let remoteSyncState = 'idle'; // 'idle' | 'synced' | 'local-only' | 'error'
+
 function loadBookings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -164,10 +169,59 @@ function loadBookings() {
   }
 }
 
-function saveBooking(record) {
+function getAllBookings() {
+  const local = loadBookings();
+  const byId = new Map();
+  [...remoteBookingsCache, ...local].forEach((b) => {
+    if (b && b.id) {
+      byId.set(b.id, b);
+    }
+  });
+  return Array.from(byId.values());
+}
+
+async function saveBooking(record) {
   const list = loadBookings();
-  list.push(record);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  if (!list.some((b) => b.id === record.id)) {
+    list.push(record);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  }
+
+  if (!CHARGILY_WORKER_URL) return;
+  try {
+    await fetch(`${CHARGILY_WORKER_URL}/bookings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record),
+    });
+  } catch {
+    // لا نمنع إصدار التذكرة إذا تعذرت المزامنة السحابية
+  }
+}
+
+async function fetchRemoteBookings() {
+  if (!CHARGILY_WORKER_URL) {
+    remoteSyncState = 'local-only';
+    return;
+  }
+  try {
+    const res = await fetch(`${CHARGILY_WORKER_URL}/bookings`, {
+      headers: { 'x-admin-pin': ADMIN_PIN },
+    });
+    if (!res.ok) {
+      remoteSyncState = 'error';
+      return;
+    }
+    const data = await res.json();
+    if (data && data.synced && Array.isArray(data.bookings)) {
+      remoteBookingsCache = data.bookings;
+      remoteSyncState = 'synced';
+    } else {
+      remoteSyncState = 'local-only';
+    }
+  } catch {
+    remoteSyncState = 'error';
+  }
 }
 
 /**
@@ -1146,9 +1200,10 @@ async function handleChargilyReturn() {
         ticketIds,
         issuedAt,
       };
-      saveBooking(order);
       return order;
     });
+
+    await Promise.all(orders.map((order) => saveBooking(order)));
 
     localStorage.removeItem(PENDING_CHARGILY_KEY);
     window.history.replaceState({}, document.title, window.location.pathname);
@@ -1315,7 +1370,7 @@ form.addEventListener('submit', async (e) => {
       issuedAt,
     };
 
-    saveBooking(order);
+    await saveBooking(order);
     renderTickets(order);
   } finally {
     state.isProcessing = false;
@@ -1471,9 +1526,23 @@ function renderAdminChart(bookings) {
   });
 }
 
+function updateSyncStatusUI() {
+  if (!adminSyncStatus) return;
+  if (remoteSyncState === 'synced') {
+    adminSyncStatus.textContent = '🟢 متصل بالسجل السحابي (يعرض جميع المسجلين من كل الأجهزة)';
+  } else if (remoteSyncState === 'local-only') {
+    adminSyncStatus.textContent = '🟡 وضع محلي فقط (لتوحيد كل الأجهزة، فعّل BOOKINGS_KV في Cloudflare Worker)';
+  } else if (remoteSyncState === 'error') {
+    adminSyncStatus.textContent = '🟠 تعذر الاتصال بالسجل السحابي حالياً — يتم عرض السجل المحلي';
+  } else {
+    adminSyncStatus.textContent = '⏳ جاري مزامنة سجل المسجلين...';
+  }
+}
+
 function renderAdminDashboard() {
-  const bookings = loadBookings();
+  const bookings = getAllBookings();
   const q = adminSearch.value.trim().toLowerCase();
+  updateSyncStatusUI();
 
   let totalTickets = 0;
   let totalRevenue = 0;
@@ -1549,23 +1618,39 @@ if (window.location.hash === '#admin') {
   openAdminAuth();
 }
 
-adminLoginForm.addEventListener('submit', (e) => {
+adminLoginForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (adminPinInput.value.trim() === ADMIN_PIN) {
     adminPinErr.textContent = '';
     adminAuthCard.hidden = true;
     adminDashboard.hidden = false;
+    remoteSyncState = 'idle';
+    renderAdminDashboard();
+    await fetchRemoteBookings();
     renderAdminDashboard();
   } else {
     adminPinErr.textContent = 'رمز الدخول غير صحيح.';
   }
 });
 
+if (adminRefreshBtn) {
+  adminRefreshBtn.addEventListener('click', async () => {
+    remoteSyncState = 'idle';
+    updateSyncStatusUI();
+    await fetchRemoteBookings();
+    renderAdminDashboard();
+  });
+}
+
 closeAdminBtn.addEventListener('click', closeAdminPanel);
 adminExitBtn.addEventListener('click', closeAdminPanel);
 adminSearch.addEventListener('input', renderAdminDashboard);
 
 adminPrintBtn.addEventListener('click', () => {
+  const printDateEl = document.getElementById('admin-print-date');
+  if (printDateEl) {
+    printDateEl.textContent = `تاريخ الطباعة: ${new Date().toLocaleString('ar-DZ')} — إجمالي المسجلين: ${getAllBookings().length}`;
+  }
   document.body.classList.add('printing-admin');
   window.focus();
   window.print();
@@ -1576,7 +1661,7 @@ window.addEventListener('afterprint', () => {
 });
 
 adminCsvBtn.addEventListener('click', () => {
-  const bookings = loadBookings();
+  const bookings = getAllBookings();
   const headers = ['الرقم', 'الاسم', 'اللقب', 'الهاتف', 'البريد', 'العرض', 'عدد التذاكر', 'المبلغ (دج)', 'المرجع', 'أرقام التذاكر', 'التاريخ'];
   const lines = [headers.join(',')];
   bookings.forEach((b, i) => {
@@ -1604,9 +1689,20 @@ adminCsvBtn.addEventListener('click', () => {
   link.remove();
 });
 
-adminClearBtn.addEventListener('click', () => {
-  if (window.confirm('هل أنت متأكد من مسح سجل المسجلين بالكامل من هذا الجهاز؟')) {
+adminClearBtn.addEventListener('click', async () => {
+  if (window.confirm('هل أنت متأكد من مسح سجل المسجلين بالكامل؟')) {
     localStorage.removeItem(STORAGE_KEY);
+    remoteBookingsCache = [];
+    if (CHARGILY_WORKER_URL) {
+      try {
+        await fetch(`${CHARGILY_WORKER_URL}/bookings`, {
+          method: 'DELETE',
+          headers: { 'x-admin-pin': ADMIN_PIN },
+        });
+      } catch {
+        // ignore network error
+      }
+    }
     renderAdminDashboard();
   }
 });

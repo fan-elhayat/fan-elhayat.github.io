@@ -11,8 +11,8 @@ function corsHeaders(origin) {
   const allow = origin === ALLOWED_ORIGIN ? ALLOWED_ORIGIN : ALLOWED_ORIGIN;
   return {
     'Access-Control-Allow-Origin': allow,
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, x-admin-pin',
   };
 }
 
@@ -40,11 +40,57 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
 
+    const url = new URL(request.url);
+    const adminPin = env.ADMIN_PIN || '06560417652026';
+
+    // 0. حفظ واسترجاع سجل المسجلين للإدارة (يتطلب ربط KV باسم BOOKINGS_KV)
+    if (url.pathname === '/bookings') {
+      if (request.method === 'POST') {
+        try {
+          const record = await request.json();
+          if (!record || !record.id || !record.phone) {
+            return jsonResponse({ error: 'Invalid booking record' }, 400, origin);
+          }
+          if (!env.BOOKINGS_KV) {
+            return jsonResponse({ ok: true, synced: false, reason: 'BOOKINGS_KV not configured' }, 200, origin);
+          }
+          const existing = (await env.BOOKINGS_KV.get('bookings_list', 'json')) || [];
+          if (!existing.some((b) => b.id === record.id)) {
+            existing.push(record);
+            await env.BOOKINGS_KV.put('bookings_list', JSON.stringify(existing));
+          }
+          return jsonResponse({ ok: true, synced: true, count: existing.length }, 200, origin);
+        } catch (err) {
+          return jsonResponse({ error: err.message || 'Server error' }, 500, origin);
+        }
+      }
+
+      if (request.method === 'GET') {
+        if (request.headers.get('x-admin-pin') !== adminPin) {
+          return jsonResponse({ error: 'Unauthorized' }, 401, origin);
+        }
+        if (!env.BOOKINGS_KV) {
+          return jsonResponse({ ok: true, synced: false, bookings: [] }, 200, origin);
+        }
+        const bookings = (await env.BOOKINGS_KV.get('bookings_list', 'json')) || [];
+        return jsonResponse({ ok: true, synced: true, bookings }, 200, origin);
+      }
+
+      if (request.method === 'DELETE') {
+        if (request.headers.get('x-admin-pin') !== adminPin) {
+          return jsonResponse({ error: 'Unauthorized' }, 401, origin);
+        }
+        if (env.BOOKINGS_KV) {
+          await env.BOOKINGS_KV.delete('bookings_list');
+        }
+        return jsonResponse({ ok: true, synced: Boolean(env.BOOKINGS_KV) }, 200, origin);
+      }
+    }
+
     if (!env.CHARGILY_SECRET_KEY) {
       return jsonResponse({ error: 'CHARGILY_SECRET_KEY is not configured' }, 500, origin);
     }
 
-    const url = new URL(request.url);
     const baseUrl = getChargilyBaseUrl(env.CHARGILY_SECRET_KEY);
 
     // 1. إنشاء جلسة دفع بالبطاقة الذهبية / CIB
