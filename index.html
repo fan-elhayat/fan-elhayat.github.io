@@ -164,6 +164,18 @@
       </form>
     </section>
 
+    <!-- First Post-Payment Screen: Print Ticket & Receipt -->
+    <section id="print-gate-section" class="ticket-section no-print" hidden aria-live="polite">
+      <div class="card" style="text-align:center; padding:40px 24px; max-width:560px; margin:24px auto;">
+        <div style="font-size:52px; margin-bottom:12px;">✅</div>
+        <h2 style="margin-bottom:10px;">تم تأكيد الدفع بنجاح</h2>
+        <p class="step-sub" style="margin-bottom:28px;">اضغط على الزر أدناه لطباعة التذكرة ووصل الدفع مباشرة.</p>
+        <button type="button" id="print-ticket-receipt-btn" class="btn-primary" style="font-size:20px; padding:16px 34px; width:100%; max-width:360px;">
+          🖨️ اطبع التذكرة والوصل
+        </button>
+      </div>
+    </section>
+
     <!-- Generated Tickets Section -->
     <section id="ticket-section" class="ticket-section" hidden aria-live="polite">
       <div class="success-banner no-print">
@@ -173,6 +185,8 @@
           <p id="success-desc">يرجى الاحتفاظ بالتذاكر أو طباعتها وإبراز رمز QR عند مدخل دار الثقافة والفنون علي معاشي.</p>
         </div>
       </div>
+
+      <div id="payment-receipt-box" class="card" style="margin-bottom:18px; padding:18px 22px;"></div>
 
       <div id="tickets-list" class="tickets-list">
         <!-- Populated dynamically by app.js -->

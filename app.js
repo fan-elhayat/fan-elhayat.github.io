@@ -86,6 +86,9 @@ const ocrStatusText = document.getElementById('ocr-status-text');
 
 const bookingSection = document.getElementById('booking-section');
 const ticketSection = document.getElementById('ticket-section');
+const printGateSection = document.getElementById('print-gate-section');
+const printTicketReceiptBtn = document.getElementById('print-ticket-receipt-btn');
+const paymentReceiptBox = document.getElementById('payment-receipt-box');
 const ticketsList = document.getElementById('tickets-list');
 const successTitle = document.getElementById('success-title');
 const printTicketBtn = document.getElementById('print-ticket-btn');
@@ -959,7 +962,7 @@ function renderTickets(ordersInput) {
     `;
 
     const qrBox = card.querySelector('.qrcode-container');
-    const shortPayload = `${ticketId} | ${isFree ? 'FREE 4+1' : `PAID ${order.totalAmount} DZD`} | ${order.firstName} ${order.lastName} | ${order.phone} | ${order.show.badge}`;
+    const shortPayload = 'https://www.facebook.com/profile.php?id=100063644550015';
 
     if (typeof window.QRCode === 'function') {
       try {
@@ -1001,9 +1004,32 @@ function renderTickets(ordersInput) {
     });
   });
 
+  if (paymentReceiptBox && orders.length > 0) {
+    const firstOrder = orders[0];
+    const grandTotal = orders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+    paymentReceiptBox.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px dashed rgba(255,255,255,0.18);padding-bottom:10px;margin-bottom:12px;">
+        <strong>🧾 وصل الدفع — جمعية فن الحياة الثقافية (تيارت)</strong>
+        <span dir="ltr">${firstOrder.issuedAt}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;font-size:14px;">
+        <div><span>الاسم:</span> <strong>${firstOrder.firstName} ${firstOrder.lastName}</strong></div>
+        <div><span>الهاتف:</span> <strong dir="ltr">${firstOrder.phone}</strong></div>
+        <div><span>المبلغ المدفوع:</span> <strong>${grandTotal} دج</strong></div>
+        <div><span>مرجع الوصل:</span> <strong>${firstOrder.receiptRef || firstOrder.receiptName}</strong></div>
+      </div>
+    `;
+  }
+
   bookingSection.hidden = true;
-  ticketSection.hidden = false;
-  ticketSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (printGateSection) {
+    ticketSection.hidden = true;
+    printGateSection.hidden = false;
+    printGateSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else {
+    ticketSection.hidden = false;
+    ticketSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 function setPaymentMethod(method) {
@@ -1303,6 +1329,16 @@ form.addEventListener('submit', async (e) => {
 /**
  * طباعة جميع التذاكر
  */
+if (printTicketReceiptBtn) {
+  printTicketReceiptBtn.addEventListener('click', () => {
+    if (printGateSection) printGateSection.hidden = true;
+    ticketSection.hidden = false;
+    document.body.classList.remove('printing-admin');
+    window.focus();
+    window.print();
+  });
+}
+
 printTicketBtn.addEventListener('click', () => {
   document.body.classList.remove('printing-admin');
   window.focus();
@@ -1330,6 +1366,7 @@ newBookingBtn.addEventListener('click', () => {
   state.selectedShowIds = [];
   renderShows();
   updateSummaryUI();
+  if (printGateSection) printGateSection.hidden = true;
   ticketSection.hidden = true;
   bookingSection.hidden = false;
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1344,6 +1381,7 @@ let footerTimer = null;
 
 function openAdminAuth() {
   bookingSection.hidden = true;
+  if (printGateSection) printGateSection.hidden = true;
   ticketSection.hidden = true;
   if (contactBanner) contactBanner.hidden = true;
   adminSection.hidden = false;
