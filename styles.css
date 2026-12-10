@@ -132,18 +132,43 @@ body {
 }
 
 .hero h1 {
-  margin: 0.35rem 0 0.4rem;
-  font-size: clamp(1.2rem, 3.2vw, 1.8rem);
-  font-weight: 800;
+  margin: 0 0 0.25rem;
+  font-size: clamp(1.7rem, 4.5vw, 2.55rem);
+  font-weight: 900;
   color: var(--gold-bright);
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+  line-height: 1.4;
+  text-shadow:
+    0 0 22px rgba(245, 184, 85, 0.45),
+    0 2px 12px rgba(0, 0, 0, 0.55);
 }
 
-.hero-desc {
-  margin: 0 auto 1.1rem;
-  max-width: 680px;
+.hero-slogan {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin: 0.35rem auto 1.15rem;
+  padding: 0.65rem 1.45rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(245, 184, 85, 0.2), rgba(180, 102, 22, 0.26));
+  border: 1.5px solid rgba(245, 184, 85, 0.65);
+  box-shadow:
+    0 0 26px rgba(245, 184, 85, 0.24),
+    inset 0 1px 0 rgba(255, 244, 214, 0.22);
+}
+
+.slogan-label {
+  font-size: 0.92rem;
+  font-weight: 700;
   color: #f4ead9;
-  font-size: 0.98rem;
+}
+
+.slogan-text {
+  font-size: clamp(1.08rem, 2.8vw, 1.38rem);
+  font-weight: 900;
+  color: #ffe29a;
+  text-shadow: 0 0 16px rgba(245, 184, 85, 0.5);
 }
 
 .hero-meta {
