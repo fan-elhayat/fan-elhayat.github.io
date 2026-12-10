@@ -107,7 +107,6 @@ const closeAdminBtn = document.getElementById('close-admin-btn');
 const adminExitBtn = document.getElementById('admin-exit-btn');
 const adminPrintBtn = document.getElementById('admin-print-btn');
 const adminCsvBtn = document.getElementById('admin-csv-btn');
-const adminClearBtn = document.getElementById('admin-clear-btn');
 const adminRefreshBtn = document.getElementById('admin-refresh-btn');
 const adminSyncStatus = document.getElementById('admin-sync-status');
 const adminSearch = document.getElementById('admin-search');
@@ -1687,24 +1686,6 @@ adminCsvBtn.addEventListener('click', () => {
   document.body.appendChild(link);
   link.click();
   link.remove();
-});
-
-adminClearBtn.addEventListener('click', async () => {
-  if (window.confirm('هل أنت متأكد من مسح سجل المسجلين بالكامل؟')) {
-    localStorage.removeItem(STORAGE_KEY);
-    remoteBookingsCache = [];
-    if (CHARGILY_WORKER_URL) {
-      try {
-        await fetch(`${CHARGILY_WORKER_URL}/bookings`, {
-          method: 'DELETE',
-          headers: { 'x-admin-pin': ADMIN_PIN },
-        });
-      } catch {
-        // ignore network error
-      }
-    }
-    renderAdminDashboard();
-  }
 });
 
 // تشغيل أولي

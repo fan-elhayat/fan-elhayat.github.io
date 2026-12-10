@@ -11,7 +11,7 @@ function corsHeaders(origin) {
   const allow = origin === ALLOWED_ORIGIN ? ALLOWED_ORIGIN : ALLOWED_ORIGIN;
   return {
     'Access-Control-Allow-Origin': allow,
-    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, x-admin-pin',
   };
 }
@@ -74,16 +74,6 @@ export default {
         }
         const bookings = (await env.BOOKINGS_KV.get('bookings_list', 'json')) || [];
         return jsonResponse({ ok: true, synced: true, bookings }, 200, origin);
-      }
-
-      if (request.method === 'DELETE') {
-        if (request.headers.get('x-admin-pin') !== adminPin) {
-          return jsonResponse({ error: 'Unauthorized' }, 401, origin);
-        }
-        if (env.BOOKINGS_KV) {
-          await env.BOOKINGS_KV.delete('bookings_list');
-        }
-        return jsonResponse({ ok: true, synced: Boolean(env.BOOKINGS_KV) }, 200, origin);
       }
     }
 
