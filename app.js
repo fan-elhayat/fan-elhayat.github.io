@@ -89,6 +89,7 @@ const ticketSection = document.getElementById('ticket-section');
 const ticketsList = document.getElementById('tickets-list');
 const successTitle = document.getElementById('success-title');
 const printTicketBtn = document.getElementById('print-ticket-btn');
+const downloadAllTicketsBtn = document.getElementById('download-all-tickets-btn');
 const newBookingBtn = document.getElementById('new-booking-btn');
 
 // Admin DOM
@@ -1307,6 +1308,18 @@ printTicketBtn.addEventListener('click', () => {
   window.focus();
   window.print();
 });
+
+/**
+ * تحميل جميع التذاكر الصادرة كصور PNG
+ */
+if (downloadAllTicketsBtn) {
+  downloadAllTicketsBtn.addEventListener('click', () => {
+    const buttons = ticketsList.querySelectorAll('.ticket-item-wrap > button');
+    buttons.forEach((btn, idx) => {
+      setTimeout(() => btn.click(), idx * 250);
+    });
+  });
+}
 
 /**
  * حجز تذاكر جديدة
